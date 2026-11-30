@@ -60,10 +60,13 @@ amd64 使用 x86_64，arm64 使用 aarch64，arm/v7 使用 arm。上游 armhf �
 
 服务 run 脚本 exec 前台 Manager；finish 配合永久配置错误退出码 78、容器结果文件和退出 125，避免重启循环。瞬时故障仍由监督处理。实现必须与 CLI 实际参数顺序及退出码保持一致，明确停止等待上限及可写 /run；这些脚本尚需真实 Linux 验收。
 
+once 的 S6_CMD_RECEIVE_SIGNALS=1 将 TERM/QUIT/INT/USR1/USR2/PWR/WINCH 转发给 CMD，不包含 HUP。daemon 不使用该 CMD 转发，PID 1 通过正常关闭流程向 longrun 发送其 down signal，默认 TERM。因此日志重载不能仅向容器 PID 1 发 HUP 后就假定 Go 已收到；须选择实际控制被监督 Manager 的方式，并在 Linux 验证。
+
 源码：
 
 - https://github.com/just-containers/s6-overlay/blob/v3.2.3.2/layout/rootfs-overlay/package/admin/s6-overlay-%40VERSION%40/etc/s6-linux-init/skel/rc.init
 - https://github.com/just-containers/s6-overlay/blob/v3.2.3.2/conf/versions
+- https://raw.githubusercontent.com/just-containers/s6-overlay/v3.2.3.2/README.md
 
 ## 无需浮动 APK 的数据与解压来源
 
