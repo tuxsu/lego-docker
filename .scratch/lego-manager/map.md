@@ -10,7 +10,7 @@
 
 ## Decisions-so-far
 
-- [07 daemon 与共享锁](issues/07-daemon-and-locks.md) 已完成，分支已合入最新集成 `ca22046`。严格五字段 Cron/时区/证书覆盖，启动复用与普通检查、不补跑；Manager 的 slot→证书→容器锁顺序集中，phase 结果独立，status 只读实际计划和已知部署。全项目普通测试、vet、模块校验、完整默认 Windows race（Manager 190.554 秒）、Linux 三架构和 Linux 测试二进制编译通过；Linux 信号/flock/s6 运行验收未执行。08 持有 daemon/重试状态写集，09 通过既有 Deploy 接入事件/漂移；完整入口、结果结构和 Linux 执行命令见 Answer 与 `docs/daemon.md`。
+- [07 daemon 与共享锁](issues/07-daemon-and-locks.md) 已完成；实施 `afb2ad0`，通过 `21364c5` 合入最新集成 `5b702b8` 并保留双方 map 记录。严格五字段 Cron/时区/证书覆盖，启动复用与普通检查、不补跑；Manager 的 slot→证书→容器锁顺序集中，phase 结果独立，status 只读实际计划和已知部署。全项目普通测试、vet、模块校验、完整默认 Windows race（Manager 190.554 秒）、Linux 三架构和 Linux 测试二进制编译通过；最后合并仅文档，已核对代码完全相同，未重复检查。Linux 信号/flock/s6 运行验收未执行。08 持有 daemon/重试状态写集，09 通过既有 Deploy 接入事件/漂移；完整入口、结果结构和 Linux 执行命令见 Answer 与 `docs/daemon.md`。
 - [06 单次收敛与部署幂等](issues/06-once-and-idempotency.md) 已完成；实施 `1505cb9`，合并最新集成 `05b0928`，保留 `status --output` 和 03 timeout 修正。默认/once 由 Manager 选择缺失申请或已有证书检查，CLI 随后部署；普通部署仅跳过身份、StartedAt、内容及规则指纹均相同的成功记录，force 绕过成功比较。失败隔离且不长期重试，部署失败不触发 ACME。全量普通测试、vet、模块验证、默认 Windows race（manager 167.823 秒）及 Linux 三架构交叉编译通过。未执行 Docker/WSL/真实 ACME 或 Linux 运行验收；07/08 调度重试、09 远端漂移和 10 日志保持分工，接口与限制见运维文档和票据 Answer。
 - [04 CLI 契约补全](issues/04-renew-and-config-drift.md) 保持 resolved；`9be70d9` 将规范选项修正为 `status --output text|json`，公开 CLI 回归先红后绿，并明确验证非法值的诊断与非零退出。全部普通测试、vet 和定向 race 通过；同步运维文档与 Answer，不增加未发布的旧选项别名。
 - [04 续期与配置变化](issues/04-renew-and-config-drift.md) 已完成；实施 `a39979d`，合并最新集成 `c6a9560` 并保留 03 的测试预算修正。新增 Manager Renew/Status 和 CLI renew/status，沿用材料校验、锁及发布恢复；原生资源缺失可安全重建，未知格式与未来 schema 拒绝覆盖。合并后普通测试、vet、完整 race 通过，模块校验及 Linux 三架构交叉编译通过。未操作 Docker/WSL/真实 ACME；部署、调度接入和 Linux 运行验收仍交后续票据。接口与限制见 `docs/issuance.md` 和票据 Answer。

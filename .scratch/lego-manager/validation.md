@@ -27,10 +27,10 @@ Windows 的打开文件替换不满足本项目 Linux 原子 rename 契约，`Te
 
 ## 07 分支验证
 
-`ticket/07-daemon-and-locks` 已快进合入集成 `ca22046`。本轮实际执行：
+`ticket/07-daemon-and-locks` 代码提交 `afb2ad0`，先快进合入集成 `ca22046`。验证完成后通过 `21364c5` 合入最新集成 `5b702b8`，仅更新 10 的信号说明、示例研究及 map；双方 map 记录均保留，`git diff --exit-code afb2ad0 HEAD -- cmd internal go.mod go.sum` 确认代码和模块输入完全相同，因此没有重复已经通过的检查。本轮实际执行：
 
 - `gofmt -w` 本票据全部 Go 文件、`go vet ./...`、`go mod verify`、`git diff --check` 通过，没有新增依赖。
-- 全项目 `go test ./... -count=1 -timeout 240s` 通过。新增 Manager/CLI/Clock/子进程/SDK HTTP 服务回归覆盖启动策略、严格 Cron/时区与无补跑、phase 独立结果、只读状态、schema 拒绝、跨进程手动竞争、取消及后代清理、超时/全局 slot、panic 后继续、生产 main 的配置 exit 78。
+- 全项目 `go test ./... -count=1 -timeout 240s` 最终通过，Manager 35.785 秒。新增 Manager/CLI/Clock/子进程/SDK HTTP 服务回归覆盖启动策略、严格 Cron/时区与无补跑、phase 独立结果、只读状态、schema 拒绝、跨进程手动竞争、取消及后代清理、超时/全局 slot、panic 后继续、生产 main 的配置 exit 78。
 - `go test -race -count=1 -timeout 600s ./...` 全部通过，Manager 190.554 秒、storage 1.958 秒。临时 `CGO_ENABLED=1`、既有工作区外 LLVM-MinGW CC/PATH，finally 恢复环境；未修改 GORACE、默认退出延迟或测试逻辑绕过 race。
 - 初次普通测试遇到既有 `TestWatchEventsAndReconnect` 的一次 `watch context canceled, hints 6, connections 1`。保持 09 代码不动，该用例随后 `-count=5` 通过，后续全量普通及 race 也通过。
 - `CGO_ENABLED=0` 的 Linux amd64/arm64/arm/v7 Manager 交叉编译通过；Linux amd64 Manager/storage 测试二进制编译通过。制品位于 `E:/lego-native-tools/ticket07-builds`，没有执行 Linux 二进制。
