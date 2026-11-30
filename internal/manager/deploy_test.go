@@ -35,7 +35,13 @@ type deploymentHTTP struct {
 	mutex  sync.Mutex
 	copies map[string][]*tar.Header
 	bodies map[string][]string
+	remote map[string]map[string]dockerFile
 	handle func(http.ResponseWriter, *http.Request) bool
+}
+
+type dockerFile struct {
+	header tar.Header
+	data   []byte
 }
 
 func deploymentFixture(test *testing.T) (*config.Config, *deploymentHTTP) {
@@ -53,7 +59,7 @@ func deploymentFixture(test *testing.T) (*config.Config, *deploymentHTTP) {
 		test.Setenv(name, "")
 	}
 	test.Setenv("DOCKER_API_VERSION", "invalid-must-negotiate")
-	fixture := &deploymentHTTP{copies: make(map[string][]*tar.Header), bodies: make(map[string][]string)}
+	fixture := &deploymentHTTP{copies: make(map[string][]*tar.Header), bodies: make(map[string][]string), remote: make(map[string]map[string]dockerFile)}
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		if request.URL.Path == "/_ping" {
 			writer.Header().Set("API-Version", "1.52")
@@ -75,11 +81,31 @@ func deploymentFixture(test *testing.T) (*config.Config, *deploymentHTTP) {
 			_, _ = fmt.Fprintf(writer, `{"Id":%q,"State":{"Running":true,"StartedAt":"2026-11-30T01:02:03Z"}}`, id)
 		case request.Method == http.MethodHead:
 			stat := map[string]any{"mode": uint32(os.ModeDir | 0755)}
+			id := strings.Split(request.URL.Path, "/")[3]
+			file, exists := fixture.remote[id][request.URL.Query().Get("path")]
+			if exists {
+				stat = map[string]any{"name": filepath.Base(file.header.Name), "mode": uint32(file.header.Mode), "size": len(file.data)}
+			}
 			encoded, _ := json.Marshal(stat)
 			writer.Header().Set("X-Docker-Container-Path-Stat", base64.StdEncoding.EncodeToString(encoded))
-			if strings.HasSuffix(request.URL.Query().Get("path"), ".pem") {
+			if !exists && strings.HasSuffix(request.URL.Query().Get("path"), ".pem") {
 				writer.WriteHeader(http.StatusNotFound)
 			}
+		case request.Method == http.MethodGet && strings.HasSuffix(request.URL.Path, "/archive"):
+			id := strings.Split(request.URL.Path, "/")[3]
+			file, exists := fixture.remote[id][request.URL.Query().Get("path")]
+			if !exists {
+				writer.WriteHeader(http.StatusNotFound)
+				return
+			}
+			encoded, _ := json.Marshal(map[string]any{"name": filepath.Base(file.header.Name), "mode": uint32(file.header.Mode), "size": len(file.data)})
+			writer.Header().Set("X-Docker-Container-Path-Stat", base64.StdEncoding.EncodeToString(encoded))
+			archive := tar.NewWriter(writer)
+			header := file.header
+			header.Name = filepath.Base(header.Name)
+			_ = archive.WriteHeader(&header)
+			_, _ = archive.Write(file.data)
+			_ = archive.Close()
 		case request.Method == http.MethodPut:
 			if request.URL.Query().Get("copyUIDGID") != "" {
 				test.Error("copy options override per-file ownership")
@@ -98,6 +124,10 @@ func deploymentFixture(test *testing.T) (*config.Config, *deploymentHTTP) {
 				data, _ := io.ReadAll(reader)
 				fixture.copies[id] = append(fixture.copies[id], header)
 				fixture.bodies[id] = append(fixture.bodies[id], string(data))
+				if fixture.remote[id] == nil {
+					fixture.remote[id] = make(map[string]dockerFile)
+				}
+				fixture.remote[id]["/"+strings.TrimPrefix(header.Name, "/")] = dockerFile{header: *header, data: data}
 			}
 		default:
 			http.Error(writer, "unexpected request", http.StatusBadRequest)

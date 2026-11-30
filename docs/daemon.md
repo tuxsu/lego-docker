@@ -21,8 +21,8 @@ resource and certificate data.
 
 The startup task and each later check independently run the certificate phase
 and then deploy available material. A deployment failure retains the certificate
-result and never requests forced renewal. Existing normal deployment comparison
-skips unchanged successful records. A temporary certificate or target failure is
+result and never requests forced renewal. Normal deployment verifies remote
+content before skipping unchanged successful records. A temporary certificate or target failure is
 logged and the daemon continues at the next configured check.
 
 The effective schedule is the certificate's `cron`, falling back to
@@ -52,6 +52,40 @@ time. Missed ticks are not queued or replayed after downtime or a long task.
 Scheduled checks pass neither `--renew-force` nor an implicit `--renew-days`.
 Lego retains its ordinary renewal/ARI decisions.
 
+## Events and periodic deployment reconciliation
+
+With Docker enabled and selected deployment targets, one deployment worker
+independently reconciles at `docker.reconcile_interval` (default 5 minutes).
+This timer uses real elapsed time, independently of certificate Cron and its
+injected `Clock`. Every round calls the existing `Manager.Deploy(ctx, name, false)`
+and never calls Issue, Once, Renew or Lego. A deployment failure does not stop
+later rounds or prevent independent healthy targets from converging.
+
+With `docker.watch_events: true`, one additional listener consumes container
+`start`, `restart`, `die` and `destroy` hints. Hints request a scan of every
+selected certificate; discovery still requires running containers and every
+configured label. An initial connection and each reconnection also request a
+scan to cover missed events. With event watching disabled, periodic scanning
+continues. With Docker disabled, `--no-deploy`, or no selected targets, neither
+worker nor listener starts.
+
+The listener retains at most 256 container/action/timestamp identities for
+duplicate suppression. Missing identity/timestamp still produces a hint.
+A capacity-one pending channel and a cancelable 50 ms coalescing window bound
+queued work during event storms; only one deployment scan runs at a time.
+The Docker adapter's SDK HTTP stream goroutine is joined when a connection
+closes. Reconnection uses `docker.reconnect_interval` as its initial delay
+(default 5 seconds), doubles up to the greater of 30 seconds and that initial
+delay, and applies jitter between half and all of the current delay.
+Relevant events reset the backoff. Connection setup, delay and scans are
+cancelable; individual remote calls retain their API/Exec timeouts.
+
+Scans use the existing slot → certificate → one-container lock order. Container
+ID/StartedAt changes require redeployment. Otherwise, matching successful records
+are skipped only after bounded remote file reads confirm identical content;
+missing or changed files are recopied with configured metadata, then reloaded.
+See `docs/deployment.md` for archive limits and failure/state behavior.
+
 ## Ownership and shutdown
 
 One Manager shares a bounded concurrency pool across scheduled work and its
@@ -73,7 +107,8 @@ flock, rename and directory-fsync semantics on one Linux host. NFS/SMB and
 coordination across hosts are outside that guarantee.
 
 SIGTERM or SIGINT cancels intake and waits, cancels running Lego process trees,
-waits for workers to release locks and close Docker clients, then flushes logs
+waits for certificate and deployment workers, cancels the event stream, timers
+and queued hints, and closes Docker clients, then flushes logs
 before main exits successfully. The CLI allows 30 seconds after cancellation;
 if work/output remains blocked, it returns 1 with a static timeout diagnostic
 and does not claim unfinished work was flushed. Docker Exec cancellation still cannot prove a
@@ -107,7 +142,9 @@ state.
 Scheduler state is atomically written at mode 0600 under the certificate lock.
 A future schema is checked before current-version fields are decoded and is
 refused before startup tasks run. Saved missed ticks do not trigger catchup.
-Persistent retry/backoff and event/drift reconciliation remain tickets 08 and 09.
+Persistent certificate retry/backoff remains ticket 08. Event and periodic
+deployment rounds update deployment records; they do not rewrite the saved
+certificate task result as if another ACME check had happened.
 
 ## Integration interfaces and Linux acceptance
 

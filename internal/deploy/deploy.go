@@ -1,6 +1,7 @@
 package deploy
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -83,28 +84,33 @@ func apply(ctx context.Context, adapter *docker.Client, root string, policy conf
 			record.Status = "pending"
 			if listError != nil {
 				record.Status, record.Error = "failed", "container discovery failed"
+				for _, old := range previous.Records {
+					if old.Target == target.Name && old.Container != "" && old.RuleFingerprint == fingerprint {
+						state.Records = append(state.Records, old)
+					}
+				}
 			}
 			state.Records = append(state.Records, record)
 			continue
 		}
 		for _, container := range containers {
 			record := newRecord(previous, target.Name, container, snapshot, fingerprint)
+			var cached *Record
 			if !force && container.InspectError == nil {
-				unchanged := false
 				for _, old := range previous.Records {
 					if old.Target == record.Target && old.Container == record.Container &&
 						old.StartedAt == record.StartedAt && old.Fingerprint == record.Fingerprint &&
 						old.RuleFingerprint == record.RuleFingerprint && old.Status == "success" {
-						record, unchanged = old, true
+						cached = &old
 						break
 					}
 				}
-				if unchanged {
-					state.Records = append(state.Records, record)
-					continue
-				}
 			}
-			err := applyContainer(ctx, adapter, root, target, container, snapshot)
+			unchanged, err := applyContainer(ctx, adapter, root, target, container, snapshot, cached != nil)
+			if err == nil && unchanged {
+				state.Records = append(state.Records, *cached)
+				continue
+			}
 			if err == nil {
 				record.Status, record.DeployedAt = "success", time.Now().UTC()
 			} else {
@@ -141,14 +147,14 @@ func newRecord(previous State, target string, container docker.Container, snapsh
 	return record
 }
 
-func applyContainer(ctx context.Context, adapter *docker.Client, root string, target config.Target, container docker.Container, snapshot *certificate.Snapshot) (result error) {
+func applyContainer(ctx context.Context, adapter *docker.Client, root string, target config.Target, container docker.Container, snapshot *certificate.Snapshot, verify bool) (unchanged bool, result error) {
 	if container.InspectError != nil {
-		return &Error{Message: "inspect container failed", Cause: container.InspectError}
+		return false, &Error{Message: "inspect container failed", Cause: container.InspectError}
 	}
 	digest := sha256.Sum256([]byte(container.ID))
 	release, err := storage.Lock(ctx, filepath.Join(root, "locks", "container-"+hex.EncodeToString(digest[:])+".lock"))
 	if err != nil {
-		return &Error{Message: "container lock failed", Cause: err}
+		return false, &Error{Message: "container lock failed", Cause: err}
 	}
 	defer func() {
 		if err := release(); err != nil {
@@ -166,9 +172,22 @@ func applyContainer(ctx context.Context, adapter *docker.Client, root string, ta
 		file := target.Files[kind]
 		data, exists := snapshot.Files[names[kind]]
 		if !exists {
-			return fmt.Errorf("deployment file kind is unavailable")
+			return false, fmt.Errorf("deployment file kind is unavailable")
 		}
 		files = append(files, docker.File{Path: file.Path, Data: data, Mode: int64(file.Mode), UID: file.UID, GID: file.GID})
+	}
+	if verify {
+		unchanged = true
+		for _, file := range files {
+			actual, err := adapter.Read(ctx, container.ID, file.Path)
+			if err != nil || !bytes.Equal(actual, file.Data) {
+				unchanged = false
+				break
+			}
+		}
+		if unchanged {
+			return true, nil
+		}
 	}
 	if err := adapter.Put(ctx, container.ID, files); err != nil {
 		message := "container copy failed; remote files may be partially updated"
@@ -178,10 +197,10 @@ func applyContainer(ctx context.Context, adapter *docker.Client, root string, ta
 				break
 			}
 		}
-		return &Error{Message: message, Cause: err}
+		return false, &Error{Message: message, Cause: err}
 	}
 	if err := adapter.Exec(ctx, container.ID, target.ExecUser, target.Commands); err != nil {
-		return &Error{Message: "container command failed; remote process termination is not guaranteed", Cause: err}
+		return false, &Error{Message: "container command failed; remote process termination is not guaranteed", Cause: err}
 	}
-	return nil
+	return false, nil
 }
