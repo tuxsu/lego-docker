@@ -23,6 +23,7 @@ Windows 的打开文件替换不满足本项目 Linux 原子 rename 契约，`Te
 - 03 显式启用 cgo 尝试 race 检查后，Go 报错 `cgo: C compiler "gcc" not found: exec: "gcc": executable file not found in %PATH%`。这不是 race 通过。
 - 04 的 `5414c66` 通过全项目测试、vet、模块校验、完整 race 及 Linux 三架构交叉编译，覆盖已有证书续期、配置漂移、资源恢复和只读状态查询。后续补齐要求的 `status --output text|json`，合入 05 和 CI 研究后在 `2a01825` 再通过全项目测试、vet、diff 检查及定向 status race；非法输出值也有回归。
 - 05 的 `40c0470` 通过全项目测试、vet、完整 race 及 Linux 三架构交叉编译。与 04 合并到 `c05f8fe` 时只处理 CLI 注册和 map 冲突，合并后完整测试与完整 race 通过。协议测试使用 Docker SDK 的 HTTP 测试服务，没有访问真实 Docker daemon；当时普通部署缓存跳过仍属于 06 的待实现范围。
+- 06 在 `3a478d9` 合入最新集成后，通过全项目测试、vet、模块校验、格式/diff 检查和 Linux 三架构交叉编译。默认 GORACE 设置下完整 race 通过，Manager 包 167.823 秒；使用工作区外 Clang，未关闭 race 的默认进程退出延迟。公开 CLI/Manager、真实 fixture 子进程和 SDK HTTP 服务覆盖默认/显式 once、无变化缓存、续期后部署、名称筛选、no-deploy、文件与规则变化矩阵、容器重建/重启、失败隔离及只重试失败部署。`3a478d9` 快进合入，未重复执行已经通过的同一组检查。实际远端文件漂移检测属于 09，当前不能以缓存比较代替该检查。
 
 ## Windows race 补充验证
 
