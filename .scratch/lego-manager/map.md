@@ -10,6 +10,8 @@
 
 ## Decisions-so-far
 
+- 全部 13 张票据合入 `f578aef` 后完成[最终双轴评审](final-review.md)：规范轴无硬性违例，有 CLI 生命周期和重试资格两项重复逻辑建议；规格轴发现部署失败状态会抑制 run_on_start 启动续期检查。三项交由同一名新实施代理修复，最终验证和合入前规格保持 claimed。真实 Linux/容器验收继续未执行。
+
 - [13 中文操作文档与验收](issues/13-docs-and-acceptance.md) 已按 Windows 文档/示例/回归/验收制品范围完成，实现 `541f94a`，通过 `51840dc` 合入最新 root `2f93a09`（仅四行既有研究补充）。交付完整 README、四份 Staging 配置、环境模板、固定 Nginx/HAProxy 及可持续 99:99 权限、先预申请/独立业务目录 bootstrap、自定义镜像脚本契约、A–E/Linux 手册、全部 70 故事矩阵和交付报告；修正旧文档的待实现叙述。两个公开 Config/CLI/关联配置回归及 image/config 普通检查通过，验收包默认 race 2.605s、vet/gofmt/diff、文档链接/70 行校验通过。没有改生产 Go/依赖/镜像/CI，也不重复 228.458s 核心 race 或 39 APK 下载。真实 A–E、Docker/WSL/Linux/s6/挂载/TLS/ACME/发布及备份升级全部未执行，相关 checklist 保持未勾；spec 保持 claimed 交父任务最终评审。细节见 Answer、acceptance-matrix.md、delivery-report.md 和中央 validation。
 
 - [12 CI 与发布](issues/12-ci-and-release.md) 已按本地交付范围完成，合入 root `484f5eb`（含 08–11）。Make 保留原构建入口，新增非修改式格式检查、全包 vet/test/race、三架构编译与 Workflow/离线镜像验收入口；普通 CI 只读、不登录不推送，复用 11 的构建和三平台离线脚本。发布仅手工稳定版本 tag，经同提交 CI 和 release environment 门禁后使用 GITHUB_TOKEN，以固定工具生成三架构 GHCR 镜像及 SBOM/provenance；真实保护规则需维护者配置。合并后全部普通测试（CLI 61.748 秒、Manager 47.326 秒）、image 默认 race（2.468 秒）、vet、actionlint、gofmt/diff 通过；未改生产 Go，复用已通过的完整组合 race，不重复执行。未运行 Make/Linux/Docker/WSL/远端 Workflow/缓存/发布/ACME，动态 checklist 继续未勾；维护者入口与精确边界见 Answer 和 `docs/ci.md`，13 继续保留未执行矩阵。
