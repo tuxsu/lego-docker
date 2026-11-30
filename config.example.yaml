@@ -46,6 +46,9 @@ defaults:
     - name: letsencrypt-staging
       server: https://acme-staging-v02.api.letsencrypt.org/directory
       email: admin@example.com
+    - name: letsencrypt-production
+      server: https://acme-v02.api.letsencrypt.org/directory
+      email: admin@example.com
   dns: cloudflare
   key_type: EC256
   renew_days: 0
@@ -109,11 +112,14 @@ certificates:
           - ["/app/reload.sh"]
 
   - name: example-net
+    ca: letsencrypt-staging
     domains:
       - example.net
       - "*.example.net"
     cron: "45 4 * * *"
     dns: cloudflare
+    key_type: EC384
+    renew_days: 30
     env:
       CLOUDFLARE_DNS_API_TOKEN: "${CF_TOKEN_NET}"
     deploy:

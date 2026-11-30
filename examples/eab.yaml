@@ -13,9 +13,18 @@ defaults:
         kid: "${EAB_KID}"
         hmac_file: "${EAB_HMAC_FILE}"
   dns: cloudflare
-  env:
-    CF_DNS_API_TOKEN: "${CF_DNS_API_TOKEN}"
+  key_type: ec256
+  renew_days: 0
 certificates:
   - name: example
-    ca: eab-ca
     domains: [example.com, "*.example.com"]
+    env:
+      CF_DNS_API_TOKEN: "${CF_TOKEN_COM}"
+  - name: example-net
+    ca: eab-ca
+    domains: [example.net, "*.example.net"]
+    key_type: ec384
+    renew_days: 30
+    cron: "45 4 * * *"
+    env:
+      CF_DNS_API_TOKEN: "${CF_TOKEN_NET}"

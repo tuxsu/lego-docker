@@ -140,13 +140,19 @@ func TestEABExampleLoadsWithoutContactingDirectory(t *testing.T) {
 	t.Setenv("EAB_EMAIL", "admin@example.com")
 	t.Setenv("EAB_KID", "example-kid")
 	t.Setenv("EAB_HMAC_FILE", hmacPath)
-	t.Setenv("CF_DNS_API_TOKEN", "example-token")
+	t.Setenv("CF_TOKEN_COM", "example-com-token")
+	t.Setenv("CF_TOKEN_NET", "example-net-token")
 	loaded, err := config.Load("../../examples/eab.yaml", config.Overrides{DataDir: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !loaded.Certificates[0].EAB().Enabled || loaded.Certificates[0].EAB().HMAC != "c2VjcmV0" {
 		t.Fatal("published example did not resolve EAB")
+	}
+	first, second := loaded.Certificates[0], loaded.Certificates[1]
+	if first.AccountIdentity() != second.AccountIdentity() || first.KeyType == second.KeyType ||
+		first.RenewDays == second.RenewDays || first.Env["CF_DNS_API_TOKEN"] == second.Env["CF_DNS_API_TOKEN"] {
+		t.Fatal("published EAB example lost shared account or independent certificate policy")
 	}
 }
 

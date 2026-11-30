@@ -80,6 +80,43 @@ func TestHelpAndVersionDoNotRequireConfiguration(t *testing.T) {
 	}
 }
 
+func TestPublishedCAExamplesValidateWithoutSideEffects(test *testing.T) {
+	for _, name := range []string{"CONFIG_FILE", "DATA_DIR", "TZ", "LOG_LEVEL", "LOG_FORMAT", "DOCKER_HOST"} {
+		test.Setenv(name, "")
+	}
+	hmacPath := filepath.Join(test.TempDir(), "eab-hmac")
+	if err := os.WriteFile(hmacPath, []byte("ZXhhbXBsZS1vbmx5\n"), 0600); err != nil {
+		test.Fatal(err)
+	}
+	for name, value := range map[string]string{
+		"CF_TOKEN_COM": "example-com-secret", "CF_TOKEN_NET": "example-net-secret",
+		"EAB_DIRECTORY": "http://127.0.0.1:1/not-contacted/directory",
+		"EAB_EMAIL":     "operator@example.com", "EAB_KID": "example-eab-kid", "EAB_HMAC_FILE": hmacPath,
+	} {
+		test.Setenv(name, value)
+	}
+	for _, filename := range []string{"config.example.yaml", "examples/config.yaml", "examples/eab.yaml"} {
+		test.Run(filename, func(test *testing.T) {
+			directory := filepath.Join(test.TempDir(), "untouched")
+			var stdout, stderr bytes.Buffer
+			code := cli.Execute(context.Background(), []string{
+				"--config", filepath.Join("..", "..", filename), "--data-dir", directory, "validate",
+			}, &stdout, &stderr)
+			if code != 0 {
+				test.Fatalf("published example validation: %d %s", code, stderr.String())
+			}
+			if _, err := os.Stat(directory); !os.IsNotExist(err) {
+				test.Fatalf("validation touched data directory: %v", err)
+			}
+			for _, secret := range []string{"example-com-secret", "example-net-secret", "example-eab-kid", "ZXhhbXBsZS1vbmx5"} {
+				if strings.Contains(stdout.String()+stderr.String(), secret) {
+					test.Fatal("example validation exposed credentials")
+				}
+			}
+		})
+	}
+}
+
 func TestInvalidConfigurationExitsNonzeroWithoutSensitiveErrors(t *testing.T) {
 	filename := filepath.Join(t.TempDir(), "config.yaml")
 	t.Setenv("CLI_TEST_TOKEN", "cli-secret-must-not-appear")

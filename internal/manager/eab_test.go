@@ -26,6 +26,12 @@ func eabFixture(options map[string][]string) int {
 		return 0
 	}
 	kid, hmac := "private-eab-kid", "c2VjcmV0LWVhYg=="
+	if expected := os.Getenv("FIXTURE_EXPECT_EAB_KID"); expected != "" {
+		kid = expected
+	}
+	if expected := os.Getenv("FIXTURE_EXPECT_EAB_HMAC"); expected != "" {
+		hmac = expected
+	}
 	hmacPath := filepath.ToSlash(filepath.Join(filepath.Dir(os.Getenv("FIXTURE_TRACE")), "private-eab-hmac"))
 	if strings.Join(options["--eab"], "") != "true" || strings.Join(options["--eab.kid"], "") != kid ||
 		strings.Join(options["--eab.hmac"], "") != hmac ||

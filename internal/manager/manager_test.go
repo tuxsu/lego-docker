@@ -100,8 +100,12 @@ func legoFixture() int {
 	if code := eabFixture(options); code != 0 {
 		return code
 	}
+	expectedToken := os.Getenv("FIXTURE_EXPECT_DNS_TOKEN")
+	if expectedToken == "" {
+		expectedToken = "fixture-secret"
+	}
 	if os.Getenv("LEGO_RENEW_FORCE") != "" || os.Getenv("LEGO_CERT_NAME") != "" ||
-		os.Getenv("CF_DNS_API_TOKEN") != "fixture-secret" ||
+		os.Getenv("CF_DNS_API_TOKEN") != expectedToken ||
 		(len(options["--renew-force"]) != 0 && os.Getenv("FIXTURE_EXPECT_FORCE") != "true") {
 		return 23
 	}

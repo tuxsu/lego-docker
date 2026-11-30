@@ -270,12 +270,12 @@ for pass in first recreate; do
     expect_exit 0
     docker run --rm --platform "$platform" --entrypoint /bin/sh \
         -v "$work/persistent:/data:ro" "$image" -c \
-        'for file in /data/certificates/example/* /data/lego/example/*/ec256/accounts/* /data/state/example/certificate.json; do sha256sum "$file"; done' \
+        'for file in /data/certificates/example/* /data/lego/*/accounts/*/*/* /data/state/accounts/* /data/state/example/certificate.json; do sha256sum "$file"; done' \
         > "$work/$pass.sha256"
 done
 cmp "$work/first.sha256" "$work/recreate.sha256"
 test "$(docker run --rm --platform "$platform" --entrypoint /bin/sh \
-    -v "$work/persistent:/data:ro" "$image" -c 'wc -l < /data/lego-calls')" -eq 1
+    -v "$work/persistent:/data:ro" "$image" -c 'wc -l < /data/lego-calls')" -eq 2
 
 docker run --rm --platform "$platform" --entrypoint /bin/sh "$image" -c '
     test ! -e /bin/busybox

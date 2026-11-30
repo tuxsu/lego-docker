@@ -6,7 +6,7 @@ Blocked by: 03, 04, 05, 06
 
 Type: task
 
-Status: ready-for-agent
+Status: claimed
 
 Spec: [具名多 CA 配置与共享 ACME 账户](../spec.md)
 
@@ -36,6 +36,8 @@ User stories: 54–58; integration coverage: 1–53.
 直接依赖 03、04、05、06；01 和 02 已被这些依赖覆盖，不增加冗余直接阻塞。验收可复用各票已验证且内容／环境仍适用的证据，组合行为必须单独证明。报告中的未执行项保持未执行，不能因文档完成而标为通过。
 
 ## Comments
+
+2026-12-01：07 implementer 在 `E:/lego-ca-worktrees/07`／`ca/07-examples-and-acceptance` 认领；HEAD 为集成基线 `8c68c88d8888fc38ccba3c3362ea48499a31eea2`，工作树干净，祖先检查通过。按已授权的公开 CLI／Manager、真实子进程和 Docker HTTP fixture Seam 验收；不运行 Docker、WSL、Linux 产物或真实 CA。实现完成后仍保留 claimed，最终独立 Standards／Spec 审查由 parent 完成。
 
 2026-12-01：整体验收前发现独立镜像 fixture 的账户格式尚未跟进共享账户。`tests/image/fixture/main.go` 的 `issueOffline` 只写 `accounts/offline.json`，内容为 `{"offline":true}`，没有原生账户身份、注册信息或账户私钥。现有测试直接调用该 helper 并检查占位文件保留，没有经过 Manager 的账户预检，因此不能证明首次运行后的账户复用。此为源码核对发现，尚未运行 Linux 验收。
 

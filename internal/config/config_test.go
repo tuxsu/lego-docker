@@ -268,6 +268,10 @@ func TestOriginalExampleContract(t *testing.T) {
 		second.Env["CLOUDFLARE_DNS_API_TOKEN"] != "fixture-net-secret" || second.Cron != "45 4 * * *" {
 		t.Fatal("original per-certificate policy/environment contract was lost")
 	}
+	if len(loaded.Defaults.CAs) != 2 || first.CA != "letsencrypt-staging" || second.CA != first.CA ||
+		second.KeyType != "ec384" || second.RenewDays != 30 || first.AccountIdentity() != second.AccountIdentity() {
+		t.Fatal("published multi-CA example lost shared account or independent certificate policy")
+	}
 }
 
 func TestExplicitDockerHostAndTimezonePrecedence(t *testing.T) {

@@ -10,6 +10,7 @@ import (
 	"encoding/pem"
 	"fmt"
 	"math/big"
+	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -70,7 +71,7 @@ func main() {
 			return
 		}
 	}
-	if filepath.Base(os.Args[0]) == "fixture-lego" {
+	if strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe") == "fixture-lego" {
 		if os.Getenv("FIXTURE_LEGO_WAIT") == "1" {
 			child := exec.Command("/proc/self/exe", "--fixture-child")
 			if err := child.Start(); err != nil {
@@ -140,8 +141,9 @@ func main() {
 }
 
 func issueOffline(arguments []string) error {
-	var directory, name string
+	var directory, name, accountID, email, server string
 	var domains []string
+	force := slices.Contains(arguments, "--renew-force")
 	for index := 0; index+1 < len(arguments); index++ {
 		switch arguments[index] {
 		case "--path":
@@ -150,10 +152,70 @@ func issueOffline(arguments []string) error {
 			name = arguments[index+1]
 		case "--domains":
 			domains = append(domains, arguments[index+1])
+		case "--account-id":
+			accountID = arguments[index+1]
+		case "--email":
+			email = arguments[index+1]
+		case "--server":
+			server = arguments[index+1]
 		}
 	}
-	if directory == "" || name == "" || len(domains) == 0 {
+	if directory == "" || name == "" || len(domains) == 0 || accountID == "" || email == "" || server == "" {
 		return fmt.Errorf("missing offline fixture arguments")
+	}
+	address, err := url.Parse(server)
+	if err != nil || address.Host == "" {
+		return fmt.Errorf("invalid offline fixture server")
+	}
+	host := strings.NewReplacer(":", "_", "/", "_", "\\", "_").Replace(address.Host)
+	account := filepath.Join(directory, "accounts", host, accountID)
+	if err := os.MkdirAll(account, 0700); err != nil {
+		return err
+	}
+	accountFile := filepath.Join(account, "account.json")
+	if _, err := os.Stat(accountFile); os.IsNotExist(err) {
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			return err
+		}
+		encoded, err := x509.MarshalPKCS8PrivateKey(key)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(account, accountID+".key"),
+			pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: encoded}), 0600); err != nil {
+			return err
+		}
+		record, err := json.Marshal(map[string]any{
+			"id": accountID, "email": email, "server": server,
+			"registration": map[string]string{"accountURL": address.Scheme + "://" + address.Host + "/account/offline", "status": "valid"},
+		})
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(accountFile, record, 0600); err != nil {
+			return err
+		}
+	} else if err != nil {
+		return err
+	}
+	file, err := os.OpenFile(filepath.Join(os.Getenv("MANAGER_DATA_DIR"), "lego-calls"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	_, writeError := fmt.Fprintln(file, "offline")
+	closeError := file.Close()
+	if writeError != nil {
+		return writeError
+	}
+	if closeError != nil {
+		return closeError
+	}
+	certificates := filepath.Join(directory, "certificates")
+	if _, err := os.Stat(filepath.Join(certificates, name+".crt")); err == nil && !force {
+		return nil
+	} else if err != nil && !os.IsNotExist(err) {
+		return err
 	}
 	issuerKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -184,12 +246,8 @@ func issueOffline(arguments []string) error {
 	if err != nil {
 		return err
 	}
-	certificates := filepath.Join(directory, "certificates")
-	accounts := filepath.Join(directory, "accounts")
-	for _, path := range []string{certificates, accounts} {
-		if err := os.MkdirAll(path, 0700); err != nil {
-			return err
-		}
+	if err := os.MkdirAll(certificates, 0700); err != nil {
+		return err
 	}
 	for suffix, material := range map[string][]byte{
 		".crt":        pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: leafDER}),
@@ -200,19 +258,5 @@ func issueOffline(arguments []string) error {
 			return err
 		}
 	}
-	account, err := os.OpenFile(filepath.Join(accounts, "offline.json"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if err == nil {
-		_, err = account.WriteString(`{"offline":true}`)
-		account.Close()
-	}
-	if err != nil && !os.IsExist(err) {
-		return err
-	}
-	file, err := os.OpenFile(filepath.Join(os.Getenv("MANAGER_DATA_DIR"), "lego-calls"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-	_, err = fmt.Fprintln(file, "offline")
-	return err
+	return nil
 }

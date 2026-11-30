@@ -4,6 +4,16 @@
 
 ## 结果记录要求
 
+CA profiles 的 Windows 原生进程组合、独立镜像 fixture 的公开入口 RED→GREEN，以及 58 条故事归属，另见 [CA 验收矩阵](../.scratch/ca-profiles/acceptance-matrix.md) 与 [07 票据](../.scratch/ca-profiles/issues/07-examples-and-acceptance.md#answer)。先在授权主机运行以下无 Docker／无真实 CA 的定向回归：
+
+```text
+go test -count=1 -timeout=180s -run TestSharedEAB ./internal/manager
+go test -count=1 -run TestOfflineFixtureManagerAccountReuse ./tests/image/fixture
+go test -count=1 -run TestPublishedCAExamplesValidateWithoutSideEffects ./internal/cli
+```
+
+随后在真实 Linux 上补做：同一共享 EAB 账户的两张证书首次申请及普通检查、EAB 轮换后原账户／证书保持、原密钥恢复、目录丢失拒绝替代注册、身份切换及 force 部署拒绝、活动 daemon 下冲突命令 78／只读命令放行。分别记录原账户公钥、账户 URL、证书指纹及 ACME 请求审计；不要公开原始密钥。镜像脚本现在核对真实布局的账户 JSON／密钥及 `state/accounts` 保护记录，第二次 once 允许普通原生续期检查且要求材料校验和不变。脚本修改与交叉编译不代表已执行 Linux／s6／真实机构验收。
+
 在独立 Linux 测试主机、可靠本地文件系统执行。保留 Manager `version`、提交 SHA、镜像 digest、`docker version`、Compose 版本、`uname -m`、文件系统类型、开始/结束时间、命令/退出码、脱敏日志、证书指纹与对应状态。结果分别写“通过 / 失败 / 未执行”，失败保留现场并分配到负责票据：调度锁 07、退避 08、Docker 协调 09、日志/关闭 10、镜像 11、CI 12、文档示例 13。代码最终评审和修复见[双轴记录](../.scratch/lego-manager/final-review.md)；规格关闭不代替本手册的动态验收。
 
 默认先用已有离线 fixture，不增加另一套 Manager 业务流程；真实 DNS 只允许显式 Staging 配置与独立测试域名、账户、数据。**没有可观察的 ACME 请求记录时，不能仅凭日志没有 run/renew 就宣称真实服务“零重复签发”。** 可使用受控 ACME/Pebble 的订单审计或 Staging 账户/订单审计；否则该项保持未证实。普通 renew 请求检查不等于产生新订单。

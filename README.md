@@ -142,12 +142,16 @@ daemon 为签发与部署分别保存退避结果、次数及下次时间，部�
 
 ## 数据、备份、升级
 
+具名多 CA、四种 EAB 来源、账户切换及恢复步骤见[CA 配置与共享账户](docs/ca-profiles.md)。完整模板中 example-com 省略 `ca`，使用列表第一项；example-net 显式选择同一 Staging CA，共享账户但使用独立 DNS 凭据、证书密钥和续期阈值。未使用的生产项只展示第二种选择，切换需显式修改配置。
+
 | `/data` 内容 | 用途 |
 | --- | --- |
 | `lego/<account-id>/…` | 按 CA 名称、完整 Directory URL 和邮箱共享或隔离账户；证书资源按名称和 Key Type 独立 |
 | `certificates/<name>/cert.pem`、`chain.pem`、`fullchain.pem` | 叶证书、链、完整链 |
 | `certificates/<name>/privkey.pem`、`combined.pem` | 私钥、完整链加私钥，默认 0600 |
 | `state/<name>/…` | 证书元数据、deployments.json、scheduler.json、单份恢复材料等内部状态 |
+| `state/accounts/<account-id>.json` | 已使用账户的保护记录；原生目录丢失后仍阻止替代注册 |
+| `state/ca-policy.json` | 活动配置身份记录；存活所有者由操作系统锁判定 |
 | `locks/…` | 证书锁、账户锁与容器锁；必须随共享目录保持一致 |
 
 完整稳定目录约定及恢复语义见[签发文档](docs/issuance.md)。更换容器或镜像时保留整个 `/data`，不要只复制标准证书。Staging 与生产应使用独立配置、凭据与数据目录；实现也会按 Server 隔离原生身份。显式切换为生产 ACME URL 前验证域名、权限和频率；不要自动生产压测。

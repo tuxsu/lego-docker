@@ -45,6 +45,10 @@ func runPolicyCLI(test *testing.T, filename string, arguments ...string) (int, s
 
 func startPolicyDaemon(test *testing.T, filename string) func(bool) {
 	test.Helper()
+	configuration, err := config.Load(filename, config.Overrides{})
+	if err != nil {
+		test.Fatal(err)
+	}
 	executable, err := os.Executable()
 	if err != nil {
 		test.Fatal(err)
@@ -93,7 +97,7 @@ func startPolicyDaemon(test *testing.T, filename string) func(bool) {
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
 		data, _ := os.ReadFile(outputPath)
-		if strings.Contains(string(data), "next check planned") {
+		if strings.Count(string(data), "next check planned") >= len(configuration.Certificates) {
 			return stop
 		}
 		select {
