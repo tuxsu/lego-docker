@@ -21,6 +21,12 @@
 - 后续合入的研究／交接文档未改变产品和测试内容；merger 复用上述验证，没有因快进合并重复运行同一组耗时测试。树相等仅用于确认内容，不代替命令结果及环境适用性判断。
 - 此时共享账户和 EAB 尚未交付；启用 EAB 明确拒绝，避免按非 EAB 方式静默运行。本阶段通过不代表整份 CA 规格通过。
 
+### 03：EAB 来源与安全边界
+
+- 已快进合入 `51aeb82c2d6bff21a18f8eb8287a774b3587151d`，集成树与已验证源树均为 `145c9c5f4c58301845746f22f88d55d008734ce9`；独立 merger 的前后资格检查通过，双方工作树干净，票据 resolved、整体规格 claimed。
+- [03 的 Answer](issues/03-eab-credentials.md#answer) 记录全量普通测试、配置／Manager／CLI／日志的 EAB 定向 race 和 vet 通过。merger 另执行相同范围的定向普通测试与 vet，通过后复用源树的全量普通及定向 race 证据；未把树相等代替实际命令结果。
+- Windows 符号链接来源用例因创建权限不足未执行；默认全量 race、与 02 的共享账户组合、Linux 和真实 CA 验收也不在本阶段通过范围。当前实现选择用官方 argv 参数传入 EAB，主机上有进程检查权限的操作者可能看到其值；受控环境变量也是官方支持的输入，不能称 argv 为 CLI 强制要求。
+
 ## 官方 CLI 的本地失败实验
 
 2026-11-30 执行 `go run E:/lego-cli-verification/account-layout-probe/main.go`，使用已校验的官方 Windows Lego 5.8.2；源程序及合成材料仅在仓库外。最终自检通过：本地 HTTPS fixture 返回 503，10 秒后取消官方进程，观察 4 次 Directory 请求、零其他请求路径，两个原生文件的实际位置与固定版本源码一致。二进制本身返回 1，且 `deadline_reached=true`；这不是业务命令成功。
