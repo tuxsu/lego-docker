@@ -14,6 +14,19 @@
 
 各 ticket 的 Answer 记录该票实际执行的命令、代码版本和环境。合并后的组合验证及独立 Standards／Spec 审查在完成后补充。
 
+### 01：具名配置与只读校验
+
+- 已快进合入 `aa6e6bc53c9b863a2cac0d5c9d88517b025fe4c3`。独立 merger 确认集成树与源树相同，树哈希为 `68c22897f932c79e9d44c6caa518c62261a107ec`，合并前后资格检查通过且双方工作树干净。
+- [01 的 Answer](issues/01-named-ca-validation.md#answer) 记录公开配置／CLI 的 RED→GREEN、全量普通测试、全量 race、vet 和差异检查。全量 race 中 CLI 64.765s、Manager 233.285s；missing-list fixture 的覆盖修正也有针对性普通与 race 回归通过，且不改变产品代码。
+- 后续合入的研究／交接文档未改变产品和测试内容；merger 复用上述验证，没有因快进合并重复运行同一组耗时测试。树相等仅用于确认内容，不代替命令结果及环境适用性判断。
+- 此时共享账户和 EAB 尚未交付；启用 EAB 明确拒绝，避免按非 EAB 方式静默运行。本阶段通过不代表整份 CA 规格通过。
+
+## 官方 CLI 的本地失败实验
+
+2026-11-30 执行 `go run E:/lego-cli-verification/account-layout-probe/main.go`，使用已校验的官方 Windows Lego 5.8.2；源程序及合成材料仅在仓库外。最终自检通过：本地 HTTPS fixture 返回 503，10 秒后取消官方进程，观察 4 次 Directory 请求、零其他请求路径，两个原生文件的实际位置与固定版本源码一致。二进制本身返回 1，且 `deadline_reached=true`；这不是业务命令成功。
+
+实验最初使用 HTTP，CLI 在请求前拒绝；更换 HTTPS 后又发现预期“恰好一次请求”的假设不成立，因为官方客户端会重试 503。修正实验断言为至少一次且仅 Directory 路径后通过。两类初始自检失败均不能计为通过。没有联系真实 CA 或 DNS Provider，没有进行账户注册／恢复或证书签发，没有改变产品 TLS 策略。注册、恢复、Linux 文件系统及镜像验收仍未执行。
+
 ## 待 Linux 验证
 
 - 官方 Lego CLI 对真实测试 CA 的注册、EAB、原账户恢复和账户复用。

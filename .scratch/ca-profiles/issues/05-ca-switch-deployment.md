@@ -35,3 +35,7 @@ User stories: 7, 25, 32–41; cross-cutting: 42–43, 51–52, 56–58.
 ## Verification
 
 此票仅依赖 02，以有效账户及可控失败形成完整切换闭环；04 的实际账户恢复不是前置条件。每个行为在本票提供测试，07 只做组合验收。当前 Windows 禁止 Docker、WSL 和真实签发。
+
+## Comments
+
+2026-11-30：父线程静态阅读集成版本 `025c432` 的 `internal/manager/retry.go`，发现 `retryKey` 的 certificate 分支仍将整个证书策略与 `policy.Env` 一起序列化后生成持久化摘要。按本增量的敏感指纹约束，不能把 EAB 或 DNS 凭据带入这种摘要；请先通过公开重试／状态行为补充回归，再使用所需非敏感策略字段构造身份。完整 CA 身份也必须显式参与；不能因为 `AccountIdentity` 的内部字段不可导出而在 JSON 序列化时遗漏实际选择的 CA 名称。此条是待验证的实现观察，不是已经执行的 RED／GREEN 或新增需求。
