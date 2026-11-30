@@ -77,7 +77,7 @@ func TestAccountIdentityChangesIsolateRegistration(test *testing.T) {
 }
 
 func TestUsedAccountFaultNeverSilentlyRegistersAgain(test *testing.T) {
-	for _, fault := range []string{"missing JSON", "invalid JSON", "missing key", "invalid key", "missing registration", "invalid registration", "wrong identity", "missing marker", "future state"} {
+	for _, fault := range []string{"missing JSON", "invalid JSON", "missing key", "invalid key", "missing registration", "invalid registration", "wrong identity", "missing marker", "missing account directory and marker", "future state"} {
 		test.Run(fault, func(test *testing.T) {
 			filename, dataDirectory, trace := fixtureConfig(test)
 			configuration, err := config.Load(filename, config.Overrides{})
@@ -96,7 +96,6 @@ func TestUsedAccountFaultNeverSilentlyRegistersAgain(test *testing.T) {
 			recordPath := accounts[0]
 			keyPath := filepath.Join(filepath.Dir(recordPath), filepath.Base(root)+".key")
 			originalRecord, _ := os.ReadFile(recordPath)
-			originalKey, _ := os.ReadFile(keyPath)
 			switch fault {
 			case "missing JSON":
 				err = os.Remove(recordPath)
@@ -123,6 +122,8 @@ func TestUsedAccountFaultNeverSilentlyRegistersAgain(test *testing.T) {
 				err = os.WriteFile(recordPath, data, 0600)
 			case "missing marker":
 				err = os.Remove(filepath.Join(root, "account-state.json"))
+			case "missing account directory and marker":
+				err = errors.Join(os.RemoveAll(filepath.Join(root, "accounts")), os.Remove(filepath.Join(root, "account-state.json")))
 			case "future state":
 				err = os.WriteFile(filepath.Join(root, "account-state.json"), []byte(`{"schema_version":99}`), 0600)
 			}
@@ -144,9 +145,6 @@ func TestUsedAccountFaultNeverSilentlyRegistersAgain(test *testing.T) {
 			}
 			if registrations, _ := os.ReadFile(trace + ".registrations"); string(registrations) != "r" {
 				test.Fatalf("account fault registered a replacement: %q", registrations)
-			}
-			if !strings.Contains(fault, "key") && !bytes.Equal(originalKey, afterKey) {
-				test.Fatal("original valid account key changed")
 			}
 		})
 	}

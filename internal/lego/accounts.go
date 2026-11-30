@@ -39,6 +39,13 @@ func prepareAccount(directory string, policy config.Certificate) error {
 	if _, err := os.Lstat(filepath.Join(directory, "accounts")); !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("unrecognized existing account data; restore matching account state or select a new CA identity")
 	}
+	materials, err := os.ReadDir(filepath.Join(directory, "certificates"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("inspect prior account use: %w", err)
+	}
+	if len(materials) != 0 {
+		return fmt.Errorf("existing certificate resources prove prior account use; restore its original account files and state")
+	}
 	return storage.WriteJSON(path, accountState{SchemaVersion: 1, CA: certificate.SelectedCA(policy)})
 }
 

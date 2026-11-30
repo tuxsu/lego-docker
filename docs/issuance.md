@@ -68,8 +68,8 @@ use `certificates/<managed-name>.<key_type>.*`, so names and Key Types retain
 independent certificate keys while sharing one account key.
 
 Manager writes `account-state.json` before the first child process. An existing
-marker or account directory prevents missing, invalid or unregistered account
-files from being treated as a fresh account. Ordinary issuance refuses these
+marker, account directory or saved native certificate resources prevent missing,
+invalid or unregistered account files from being treated as a fresh account. Ordinary issuance refuses these
 states and preserves diagnostic material; restoring the original account is
 handled by the account-recovery workflow. Keep this whole native directory,
 including accounts, marker and resources, on persistent storage. Do not initialize
