@@ -79,3 +79,9 @@ Full ordinary tests passed, exit 0: Manager 99.346s, CLI 61.452s; vet and diff c
 Final default full race passed, exit 0: Manager 527.449s, CLI 64.762s, every package successful and no race diagnostic. The command used `-race -count=1 -timeout=900s ./...`, with `GORACE` unset. Raw output is `build-output/review-fixes/full-race-readiness-8d749a6.txt`. No full suite was repeated after its successful run.
 
 Native/three-architecture product builds reuse the unchanged-product evidence. The entire executable-source diff from `c328386` is `internal/manager/reconcile_test.go`; other differences are the two evidence documents. After the gates, only this Markdown evidence was updated; the executable source remains exactly `8d749a647784398ea0ad137dbedf19cd6c77ae2b`. No Linux output, Docker/WSL, real CA/DNS/ACME or remote operation is executed. Parent owns final integration and cleanup.
+
+## Parent integration and cleanup
+
+Fresh merger Popper independently fast-forwarded `296b228b43fe35a529a4cc88c67a0fd0da215734` into `integration/ca-profiles`; its tree is `f0d2393cf583448110a90f48eca057ecf8036f57`. Pre/post merge checks passed; the entire delta after validated `8d749a6` was one evidence Markdown file. The fresh root focused event test passed in 0.634s, CGO=0; formatting and diff checks passed.
+
+Parent preserved the 16 completed diagnostic/order-control logs at ignored `build-output/ca-profiles-diagnosis/` and the final full-race log at ignored `build-output/ca-profiles-validation/`, checking each copied file's SHA256. These local copies remain after removal of the eight clean, integrated implementation worktrees; branches and commits are retained. The earlier worktree-local raw-log paths describe the execution location, not a remaining worktree. Final tracker/validation edits change only Markdown; runtime limitations above remain unchanged.

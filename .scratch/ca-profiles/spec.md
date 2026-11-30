@@ -1,6 +1,6 @@
 # 具名多 CA 配置与共享 ACME 账户
 
-Status: claimed
+Status: resolved
 
 ## Problem Statement
 
@@ -138,8 +138,8 @@ CA 切换失败时保留旧有效材料，但暂停向目标部署与当前 CA �
 
 ## Further Notes
 
-- 确认来源：[Q1–Q20 访谈结论](map.md)、[固定版本官方研究](research.md)、[领域术语](../../GLOSSARY.md)及[仓库编码标准](../../CODING_STANDARDS.md)。访谈中的完整候选 YAML 已获确认；实际示例更新属于后续实现交付。
+- 确认来源：[Q1–Q20 访谈结论](map.md)、[固定版本官方研究](research.md)、[领域术语](../../GLOSSARY.md)及[仓库编码标准](../../CODING_STANDARDS.md)。已交付的配置示例、账户备份和恢复指引见[使用指南](../../docs/ca-profiles.md)。
 - 本增量不替换原项目规格。除明确替换的 CA 选择、账户共享和身份匹配契约外，原有默认 once、官方 CLI、部署解耦、可靠本地文件系统、锁、有效材料保护、日志脱敏及三架构要求继续有效。
 - 保留[通用容器复制非事务保证](../../docs/adr/0001-container-copy-guarantees.md)的取舍；CA 切换不能被解读为提供远端回滚或任意业务读取方的多文件事务。
 - 研究依据为固定 Lego v5.8.2 官方源码；Context7 的相邻版本索引没有被当作该版本的证明。规格不要求更新依赖版本，具体 CA 的账户政策和 EAB 使用限制仍须在实际接入时核对对应官方资料。
-- 本文件使用 `ready-for-agent` 表示需求已可拆分和实施，不表示已经实现、完成测试或通过真实 CA／Linux 验收。本轮不生成 tickets，不修改实现代码，不提交或合并代码。
+- 本文件的 `resolved` 表示七张票据、实现与文档、Windows 可执行验证及独立双轴评审已在 `integration/ca-profiles` 完成闭环；58 条故事的证据见[验收矩阵](acceptance-matrix.md)，实际命令和验证适用范围见[中央验证](validation.md)。此状态不表示已通过真实 CA、Linux、Docker 镜像或 s6 运行验收。

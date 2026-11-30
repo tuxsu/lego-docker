@@ -6,7 +6,7 @@ Blocked by: 03, 04, 05, 06
 
 Type: task
 
-Status: claimed
+Status: resolved
 
 Spec: [具名多 CA 配置与共享 ACME 账户](../spec.md)
 
@@ -23,13 +23,13 @@ User stories: 54–58; integration coverage: 1–53.
 - [x] 保留默认 once、no-deploy 无 Docker 初始化、官方续期、Hook 恢复、部署幂等与独立重试、日志刷新／脱敏和未知状态模式的既有保证。
 - [x] 按变更执行格式检查、vet、普通与 race 测试、构建及 linux/amd64、linux/arm64、linux/arm/v7 交叉编译；记录命令、代码版本、环境与实际结果，复用旧验证时说明适用依据。
 - [x] 真实 Linux、本地文件系统、官方 Lego 与测试 CA、镜像和 s6 验证分别记录通过、失败、编译检查或未执行；当前 Windows 不运行任何 Docker 命令／Docker daemon 操作、WSL 或真实签发，不自动触发生产 CA、发布或工作流。
-- [ ] 对同一基线与集成提交完成独立 Standards／Spec 代码审查并处理发现；Standards 显式评估 codebase-design 维护性，Spec 逐项检查需求、遗漏与越界，分别保存结论和验证证据。
+- [x] 对同一基线与集成提交完成独立 Standards／Spec 代码审查并处理发现；Standards 显式评估 codebase-design 维护性，Spec 逐项检查需求、遗漏与越界，分别保存结论和验证证据。
 
 ## Maintainability and review
 
-- [ ] 以实际调用和修改成本检查小 Interface 是否隐藏账户、凭据、来源匹配及锁的复杂度；规则应集中维护，调用方不应重复推断账户身份。
-- [ ] 复用现有公开 CLI／Manager Seam 和真实进程／HTTP Adapter；新增抽象通过 deletion test，必要抽象不以代码行数或 Module 数量作为替代证明。
-- [ ] 审查遵循仓库编码标准与协作流程，记录具体 Module／Interface、影响的调用方、问题或无实质发现；代码格式和机械验收由工具检查，设计判断与 Spec 结论保持可归因。
+- [x] 以实际调用和修改成本检查小 Interface 是否隐藏账户、凭据、来源匹配及锁的复杂度；规则应集中维护，调用方不应重复推断账户身份。
+- [x] 复用现有公开 CLI／Manager Seam 和真实进程／HTTP Adapter；新增抽象通过 deletion test，必要抽象不以代码行数或 Module 数量作为替代证明。
+- [x] 审查遵循仓库编码标准与协作流程，记录具体 Module／Interface、影响的调用方、问题或无实质发现；代码格式和机械验收由工具检查，设计判断与 Spec 结论保持可归因。
 
 ## Verification
 
@@ -45,7 +45,7 @@ User stories: 54–58; integration coverage: 1–53.
 
 ## Answer
 
-2026-12-01 implementer 交付记录；本票仍为 `claimed`，最后一项独立 Standards／Spec 审查和 maintainability 判断留给 parent，不把实现者自检计作独立评审。
+以下保留 2026-12-01 implementer 交付时的证据；当时本票为 `claimed`，独立 Standards／Spec 审查和 maintainability 判断留给 parent，不把实现者自检计作独立评审。最终关闭记录附后。
 
 ### 版本与范围
 
@@ -93,4 +93,12 @@ Race 使用 `CGO_ENABLED=1`，`CC=E:/lego-native-tools/extracted/llvm-mingw-2026
 
 ### 尚未执行
 
-真实 Linux 本地文件系统与 flock／硬死／断电演练、Linux 官方 Lego 与真实测试 CA 的注册／EAB／恢复／签发、三架构镜像构建、s6 生命周期、Docker Engine／真实挂载部署均未执行；本票没有任何 Docker 命令／daemon 操作、WSL、真实签发、远程 Git、发布或工作流触发。中央验证已有本机官方 CLI 合成 HTTPS 探测归属原票，不当作本票真实 CA 通过。最终独立 Standards／Spec 审查未执行，保持未勾选。
+真实 Linux 本地文件系统与 flock／硬死／断电演练、Linux 官方 Lego 与真实测试 CA 的注册／EAB／恢复／签发、三架构镜像构建、s6 生命周期、Docker Engine／真实挂载部署均未执行；本票没有任何 Docker 命令／daemon 操作、WSL、真实签发、远程 Git、发布或工作流触发。中央验证已有本机官方 CLI 合成 HTTPS 探测归属原票，不当作本票真实 CA 通过。独立审查在上述 implementer 交付时尚未进行，完成情况见下节。
+
+### Parent 最终关闭
+
+2026-12-01：07 与整体规格关闭。独立 Standards／Spec 使用相同基线 `1d20a61ae8fcc0abf8ec33383e28bb7171a779d7` 和冻结点 `ec7fe5552ee4a32ae690e6e39fb72d41cf2fcd10`，分别保存[原始结论及处理](../final-review.md)。Standards 明确检查深 Module、小 Interface、集中身份／来源规则、真实 Seam 和调用成本，无实质发现；Spec 两项 P2 由同一名全新实现代理实际 RED→GREEN，两个修复均独立合并核对。
+
+后续完整 race 的启动等待失败经真实前基线受控对照定位为既有测试的重复部署计数假设；修正只涉及测试就绪条件，保留 3,000 事件风暴、单任务并发和 active／queued 取消断言。五次普通、五次 race、十二次外部受控顺序证明均通过。最终可执行源码 `8d749a647784398ea0ad137dbedf19cd6c77ae2b` 的全量普通（Manager 99.346s、CLI 61.452s）、vet 和默认全量 race（Manager 527.449s、CLI 64.762s）通过；变更的测试程序完成三架构交叉编译。具体命令、此前失败与适用范围见[就绪修正证据](../reconcile-readiness.md)和[中央验证](../validation.md)。
+
+全新合并代理 Popper 将交付 `296b228b43fe35a529a4cc88c67a0fd0da215734` 快进合入，证明验证点之后仅证据 Markdown 变化；集成根另跑事件回归通过（0.634s），格式、模块和 diff 校验通过。八个临时实现工作树在干净状态、注册路径、已合并祖先和 Windows 绝对路径边界检查后由 Git 无 force 清理，分支与提交保留。以上关闭不改变本节列出的真实 CA／Linux／Docker／s6 未执行边界。

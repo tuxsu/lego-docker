@@ -92,10 +92,34 @@
 - 全量普通测试通过（Manager 107.163s），vet、格式／差异检查、原生 Manager 构建通过；CGO 关闭时 linux/amd64、linux/arm64、linux/arm/v7 的 Manager、独立 fixture 和 Manager 测试程序全部交叉编译成功。合并后另跑公开入口定向回归通过（Manager 10.431s）。
 - 默认配置全量 `go test -race -count=1 -timeout=600s ./...` 通过，退出 0（Manager 517.142s、CLI 64.019s）；使用指定 llvm-mingw CC、CGO_ENABLED=1、未设置 GORACE，没有调整退出等待。没有运行 Docker、WSL、Linux 产物或真实 CA；官方 CLI 的独立 HTTPS 探测继续归属前述原票，不作为本票组合成功的替代证据。最终独立 Standards／Spec 评审由 parent 另行完成，07 和整体规格保持 claimed。
 
-## 最终独立评审与修复：完整 race 尚未通过
+## 第一次评审修复交付：完整 race 未通过（历史记录）
 
 同一冻结点 `ec7fe5552ee4a32ae690e6e39fb72d41cf2fcd10` 的独立 Standards／Spec 报告分别保存在[最终评审](final-review.md)。Standards 无实质发现；Spec 两项 P2 已由同一名全新实现代理修复，公开回归分别实际 RED→GREEN，既有使用记录与已启动子进程的保守保护仍有独立控制用例。
 
 产品提交 `f08774c27177befc15f3ed51178cb0d54d4088ce` 与合并归档文档后的 `a830c7beae41122809b491d06df74c9d8aafe759` 具有相同产品／测试内容。后者全量普通通过（Manager 104.670s、CLI 61.754s），vet、定向账户 race（102.543s）、Windows 原生构建及 linux/amd64、linux/arm64、linux/arm/v7 的 Manager／Manager 测试程序交叉编译通过。交付 `965e7fcab7cf2c4df948aa2b165a13646c1b550c` 仅再新增修复证据 Markdown；新合并代理检查内容适用性后合入，集成根的 P2 与保护用例另行通过（4.703s）。完整命令见[修复记录](review-fixes.md)。
 
-同一修复版本的默认全量 `go test -race -count=1 -timeout=900s ./...` 实际失败，Manager 533.238s，唯一报告为 `reconcile_test.go:71: deployment did not converge`。定向 race 在修复分支及未改动的冻结评审点 `ec7fe555` 均复现；没有数据竞争诊断，也没有跳过用例、延长其十秒等待或修改协调产品逻辑。现有证据只证明此失败先于两项账户修复，原因仍在诊断，不能将最终完整 race 标为通过。Linux、真实 CA、镜像及 s6 项目继续未执行，07／整体规格继续 claimed。
+同一修复版本的默认全量 `go test -race -count=1 -timeout=900s ./...` 实际失败，Manager 533.238s，唯一报告为 `reconcile_test.go:71: deployment did not converge`。定向 race 在修复分支及未改动的冻结评审点 `ec7fe555` 均复现；没有数据竞争诊断，也没有跳过用例、延长其十秒等待或修改协调产品逻辑。该阶段只证明失败先于两项账户修复，原因当时仍在诊断，因此保持 07／规格 claimed；后续定位和最终通过见下节。
+
+## 最终关闭与验证适用性
+
+前基线 `1d20a61` 与 `965e7fc` 的受控对照证明失败来自既有测试要求两轮启动部署的假设，而不是部署缺失。小范围修正仅更新 HTTP listener／成功部署就绪等待，保留原事件风暴、串行和取消断言；详细过程见[就绪修正记录](reconcile-readiness.md)，不将受控副本的诊断插桩冒充产品或已提交测试机制。
+
+最终验证源码为 `8d749a647784398ea0ad137dbedf19cd6c77ae2b`，Go 1.27.1 Windows/amd64；普通及交叉编译使用 CGO=0，race 使用既有校验过的 llvm-mingw、CGO=1、未设置 GORACE：
+
+| 检查 | 最终实际结果 |
+| --- | --- |
+| 修正后事件用例五次普通／五次 race | 全部通过；Manager 2.345s／11.299s |
+| 外部受控 Watch-first／startup-first，普通和 race 各三次 | 十二个独立进程全部通过；每次关闭后 inflight=0、maximum=1 |
+| `go test -count=1 -timeout=600s ./...` | 全量通过，退出 0；Manager 99.346s、CLI 61.452s |
+| `go vet ./...` | 通过 |
+| `go test -race -count=1 -timeout=900s ./...` | 全量通过，退出 0；Manager 527.449s、CLI 64.762s，未报告数据竞争 |
+| CGO=0，Linux amd64／arm64／arm GOARM=7 的 Manager 测试程序 | 编译通过，未执行 |
+| Windows 原生及三架构产品构建 | 复用同一 P2 产品源码的既有通过证据；之后唯一可执行代码变更为事件测试，没有重复产品构建 |
+| 最终集成根的事件回归 | 新合并代理另行通过，0.634s，CGO=0 |
+| 全部受管 Go 文件的 gofmt、`go mod verify`、diff 校验 | 集成根通过 |
+
+交付 `296b228b43fe35a529a4cc88c67a0fd0da215734` 已由全新合并代理独立核对并快进合入，验证点之后仅证据 Markdown 变化；整棵 tree 不相同，不以 tree 相同作为复用理由。最后关闭文档也不改可执行源码或测试。
+
+七票与整体规格已 resolved，58 条故事逐项覆盖；八个实现工作树逐一通过注册路径、干净状态、HEAD 已集成和 Windows 绝对路径边界检查后，使用 Git 无 force 清理，分支与提交保留。交接收据八份、线程账本 57 个条目且零警告；账本不冒充实时线程状态。原始十六份诊断日志和最终完整 race 输出已复制到集成工作区忽略目录并逐文件 SHA256 校验，清理工作树没有删除这些本地记录。
+
+真实 Linux 本地文件系统／flock／硬死／断电、Linux 官方 CLI 对真实测试 CA 的签发／恢复、三架构镜像、Docker Engine／挂载部署和 s6 生命周期仍未执行；没有 Docker／WSL、真实签发、远程 Git、发布或工作流操作。本次关闭只涵盖已授权的代码、文档、模拟／原生 Windows 验证和独立评审。

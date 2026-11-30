@@ -54,4 +54,14 @@ Static, best-effort graph/source review; no tests rerun and no repository change
 
 完整命令、实际 RED→GREEN、版本与边界见[修复验证](review-fixes.md)。全量普通、vet、定向 race（102.543s）、原生及三架构交叉编译通过；默认全量 race 执行到结束后失败（Manager 533.238s），唯一报告项为 `TestDaemonCoalescesEventStormAndCancelsQueuedReconcile` 的启动收敛等待。同一失败已在冻结评审点 `ec7fe555` 复现，但尚不能仅据此判断原因或排除整个 CA 功能的影响。
 
-07 与整体规格仍保持 claimed，等待该验收失败的诊断与处理；不把此前通过的完整 race 当作最终修复版本的通过证据。本文件两份独立评审结论仍只针对冻结评审点，后续修复记录不改写原评审。
+以上为第一次修复交付时的验收状态；未将此前通过的完整 race 当作该修复版本的通过证据。本文件两份独立评审结论仍只针对冻结评审点，后续修复记录不改写原评审。
+
+## 最终验收闭环
+
+随后以真实前基线 `1d20a61` 和修复点 `965e7fc` 的受控顺序对照证明：Watch 先成功部署时，既有过时触发保护正确跳过重复 startup Deploy，只产生两次目标查询；旧测试却要求四次。前基线在同样 Watch-first 顺序下也失败，startup-first 时原风暴与取消断言通过。此处只修正测试的监听器／成功部署就绪条件，没有更改产品、超时或原有风暴／串行／取消保证。
+
+修正提交 `8d749a647784398ea0ad137dbedf19cd6c77ae2b` 的五次普通、五次 race 和十二次外部受控顺序证明通过；全量普通、vet、默认完整 race（Manager 527.449s、CLI 64.762s）通过，变更测试另行三架构交叉编译。此前失败保留为历史记录，完整命令与诊断界限见[就绪条件修正](reconcile-readiness.md)。
+
+全新合并代理 Popper（`01a22ddf-8e23-7321-a7cd-4c7b1b44ab07`）将交付 `296b228b43fe35a529a4cc88c67a0fd0da215734` 快进合入，tree 为 `f0d2393cf583448110a90f48eca057ecf8036f57`；验证提交后的全部差异只有一份证据 Markdown，未声称整棵 tree 相同。合并前后干净状态／祖先／HEAD 检查通过，集成根事件回归另行通过（0.634s）。
+
+07 与整体规格现为 resolved，八个临时实现工作树已按干净、已集成和绝对路径边界检查安全清理，分支与提交保留。Linux、真实 CA、镜像和 s6 运行边界保持未执行。

@@ -62,8 +62,8 @@
 | 54 | 完整新示例及 EAB 四来源 | [07](issues/07-examples-and-acceptance.md) | `config.example.yaml`、`examples/eab.yaml`、`docs/ca-profiles.md`；公开 CLI 示例验证 |
 | 55 | 共享账户备份／排查 | 07 | `docs/ca-profiles.md`、README 数据表；真实 Linux 恢复演练待执行 |
 | 56 | 公开入口／真实子进程 | 01–07 | 上述 CLI／Manager 测试及 `tests/image/fixture.TestOfflineFixtureManagerAccountReuse` 的独立 fixture RED→GREEN |
-| 57 | 集中规则／深模块／小接口 | 01–07 | `docs/adr/0002-ca-account-identity.md`、各票 Module 说明；最终独立 Standards／Spec 评审由 parent 执行，当前未完成 |
-| 58 | 依赖／运行约束／三架构 | 07 | 未增加依赖／新框架；最终普通、race、vet、构建及三架构编译见 07 Answer；Linux 产物未运行 |
+| 57 | 集中规则／深模块／小接口 | 01–07 | `docs/adr/0002-ca-account-identity.md`、各票 Module 说明及[独立双轴评审](final-review.md)；Standards 无实质发现，Spec 两项 P2 已修复并独立合并核对 |
+| 58 | 依赖／运行约束／三架构 | 07 | 未增加依赖／新框架；最终普通、默认 race、vet 与三架构测试编译见[最终验证](reconcile-readiness.md)，产品构建按内容适用性复用；Linux 产物未运行 |
 
 ## 保留的既有保证
 
@@ -71,4 +71,4 @@
 
 ## 证据边界
 
-04 的本机官方 v5.8.2 HTTPS 恢复、03 的本机 EAB 协议探测及各票局部结果在[中央验证](validation.md)分别记录；它们不等于 Manager 产品组合或真实机构。07 的原生 Windows 子进程组合也不证明 Linux flock、s6、Docker Engine、真实挂载、真实机构签发／恢复或硬件断电。最终两轴审查保留未勾选，07 票据与整体规格继续 claimed，等待 parent 评审。
+04 的本机官方 v5.8.2 HTTPS 恢复、03 的本机 EAB 协议探测及各票局部结果在[中央验证](validation.md)分别记录；它们不等于 Manager 产品组合或真实机构。07 的原生 Windows 子进程组合也不证明 Linux flock、s6、Docker Engine、真实挂载、真实机构签发／恢复或硬件断电。独立双轴审查、发现修复和最终完整检查已完成，07 与整体规格为 resolved；此状态不将上述未执行项提升为通过。
