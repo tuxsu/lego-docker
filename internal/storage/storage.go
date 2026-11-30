@@ -73,7 +73,7 @@ func EnsureDir(path string) error {
 	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return fmt.Errorf("directory %s is not a real directory", path)
 	}
-	return nil
+	return syncDirectory(parent)
 }
 
 func WriteFile(path string, data []byte, mode fs.FileMode) (result error) {
