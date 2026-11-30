@@ -59,3 +59,7 @@ Nginx 官方文档提供 `nginx -t` 配置检查和 `nginx -s reload`；ssl_cert
 - Registry config：`https://registry-1.docker.io/v2/library/{nginx|haproxy}/blobs/<config-digest>`
 
 上述元数据不是运行验收。未实际验证 TLS 握手、配置文件、卷权限、信号、重载后证书变化、端口绑定或三架构容器启动。
+
+## 补充核对
+
+父代理另行读取 Nginx `stable-alpine`、`1.30.8-alpine` 和 HAProxy `3.4.8-alpine` 的 index 原始字节并核对响应摘要，与上表固定输入一致；读取的 amd64 配置也与上文记录一致。此补充没有替换既有三架构、UID/GID 与重载源码证据，也不增加运行验收结论。
