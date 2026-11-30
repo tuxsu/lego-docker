@@ -18,6 +18,7 @@
 - 共享存储原语已加入：可取消的跨进程锁、保留锁文件、0600 原子 JSON、同目录临时写入及 Linux 目录 fsync。Windows 已验证锁竞争、进程异常退出释锁和写入失败保留旧状态；并发读取下的原子 rename 与目录 fsync 属于待 Linux 验证的生产契约。
 - 固定 Lego v5 源码补查确认参数必须放在 run 后；资源 JSON 决定初始化分支，Key Type 变化不会自动绕过续期时间。详见 `research/lego.md`，后续签发/恢复模块据此实现。
 - 镜像输入已补充官方 Registry 与实际 archive 核查：Go 1.27.4、Alpine 3.24.4、Lego 5.8.2 三架构 index digest、s6 3.2.3.2 校验和、runtime bundle 语义及固定 CA/时区数据来源见 [构建研究](research/build.md)。尚未执行镜像构建或 Linux 生命周期测试。
+- CI 的八个 Action 完整提交、Buildx 固定版本及 BuildKit/QEMU/SBOM scanner 的已核对 OCI index digest 见 [CI 研究](research/ci.md)。记录可信 tag 发布门禁、最小权限及缓存边界；尚未触发工作流或发布镜像。
 
 - 核心定位为 Lego CLI 的 Docker Certificate Orchestrator；不引入 Lego 签发库、不重新实现 ACME。
 - 签发、部署协调、Docker 事件分离；事件和部署失败不能触发新签发。
