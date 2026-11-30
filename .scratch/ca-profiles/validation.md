@@ -48,7 +48,7 @@
 - 合成账户不存在：官方命令按预期返回非零；恰好一次相同类型的查询、零非预期请求，没有改成注册；原密钥字节不变，没有账户 JSON。两个用例全部通过时实验程序返回 0。
 - 初始自检曾假定输出仍为 SEC1，报 `x509: failed to parse private key (use ParsePKCS8PrivateKey instead for this key format)`；修正解析后又因假定 `registration.uri` 报 `unexpected recovered account identity`。两次均是实验断言错误，不能算通过；检查真实文件并改用 PKCS#8／实际 v5 字段后，最终自检通过。
 
-实验同时暴露集成版本 `fdc46b3` 的真实兼容性缺口：账户解析器期待 `accountID` 与 `registration.uri`，02 的合成 fixture 也采用相同假设。当前状态为**待 04 修复并回归**；已通知其使用实际 v5 JSON 增加独立回归。02 的 Mock 通过不能当作官方账户数据兼容性的证明。本实验也不证明真实 CA 恢复、Manager 故障恢复、硬杀／断电安全或证书签发。
+实验同时暴露集成版本 `fdc46b3` 的真实兼容性缺口：账户解析器期待 `accountID` 与 `registration.uri`，02 的合成 fixture 也采用相同假设。04 的产品提交 `27cf842ea6635ce551b951dcaa8079aa4928dfc7` 已修复为实际 `id`／`registration.accountURL` 字段并校验 `server` 和注册状态；fixture 同步使用实际 v5 形状，另有独立字面量 JSON 回归防止二者共享错误字段假设。临时恢复旧字段时该回归实际失败，恢复正确解析后通过；精确命令和恢复／中断证据见 [04 的 Answer](issues/04-account-recovery.md#answer)。02 原先的 Mock 通过仍不能当作官方账户数据兼容性的证明，本机官方实验也不证明真实 CA 恢复、硬杀／断电安全或证书签发。
 
 ## 待 Linux 验证
 

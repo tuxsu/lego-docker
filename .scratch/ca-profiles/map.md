@@ -6,6 +6,8 @@
 
 ## Decisions-so-far
 
+- [04 已有账户恢复与中断保护](issues/04-account-recovery.md#answer) 已完成 Windows 切片：在既有账户锁和 Lego 入口内使用官方恢复命令及确认 stdin；独立工作目录保护原密钥，验证同一公钥后仅原子替换账户 JSON，拒绝不明来源和无有效原密钥。修正实际 v5 `id`／`registration.accountURL` 不兼容并以独立字面量回归 RED→GREEN。真实子进程覆盖部分保存、中断／重试、双 CLI 同账户、健康 CA 和匹配部署；普通全量、最终定向普通／race、vet 与三架构 Linux 编译通过。Linux 父进程硬死清理、真实 CA、默认全量 race 和 EAB 组合未验收，见 Answer；整体规格仍 claimed。
+
 - [01 具名 CA 选择与只读配置校验](issues/01-named-ca-validation.md#answer) 已完成：`config.Load` 统一选择／继承，`Certificate.AccountIdentity()` 提供不可变完整身份；公开 validate 无 CA／Docker 请求及受管写入，启用 EAB 在 03 交付前明确拒绝。普通／race 全量测试、定向配置／CLI 校验及 vet 通过，提交与环境证据见该票 Answer。
 
 - [03 EAB 凭据接入与安全保护](issues/03-eab-credentials.md#answer) 已完成本地来源解析、固定官方参数调用及统一日志保护：全部 CA 均校验，凭据为任务快照且不进入账户身份；KID／HMAC／来源轮换不增加有效证书的 Lego 调用。公开 CLI＋真实子进程覆盖 no-deploy、恶意环境、分片与长行脱敏及错误链。普通全量、EAB 定向 race、vet 通过；实际 CA、Linux 与共享账户组合未执行，Windows symlink 用例因权限不足未执行。
