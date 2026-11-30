@@ -214,21 +214,25 @@ func TestPlanUsesEffectiveFiveFieldCronAndTimezone(test *testing.T) {
 		test.Fatalf("next Monday strictly after current tick: %+v", plans[0])
 	}
 	configuration.Certificates[0].Cron = ""
+	service = manager.New(configuration, nil)
 	plans, err = service.Plan("", time.Date(2026, 11, 30, 1, 30, 0, 0, time.UTC))
 	if err != nil || plans[0].NextCheck.Format(time.RFC3339) != "2026-12-01T00:00:00+08:00" {
 		test.Fatalf("daily default: %+v %v", plans, err)
 	}
 	for _, expression := range []string{"* * * * * *", "@daily", "CRON_TZ=UTC 0 0 * * *"} {
 		configuration.Certificates[0].Cron = expression
+		service = manager.New(configuration, nil)
 		if _, err := service.Plan("", time.Now()); err == nil {
 			test.Fatalf("accepted non-five-field expression %q", expression)
 		}
 	}
 	configuration.Certificates[0].Cron = "0 0 * * *"
+	service = manager.New(configuration, nil)
 	if _, err := service.Plan("missing", time.Now()); err == nil {
 		test.Fatal("unknown selection accepted")
 	}
 	configuration.Timezone = "not/a/timezone"
+	service = manager.New(configuration, nil)
 	if _, err := service.Plan("", time.Now()); err == nil {
 		test.Fatal("invalid timezone accepted")
 	}

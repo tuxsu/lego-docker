@@ -359,6 +359,7 @@ func TestDaemonStartupPreservesCertificateBackoff(test *testing.T) {
 	configuration.Scheduler.RunOnStart = true
 	configuration.Scheduler.Retry.Jitter = false
 	configuration.Scheduler.Retry.InitialInterval = 10 * time.Second
+	service = manager.New(configuration, nil)
 	clock := newClock()
 	stop := retryDaemon(test, service, clock)
 	request := clock.next(test)
@@ -416,12 +417,14 @@ func TestDaemonRetryStatusAndConfigurationIdentity(test *testing.T) {
 		test.Fatalf("status changed the saved retry timestamp: %+v %v", statuses, err)
 	}
 	configuration.Scheduler.Retry.Enabled = false
+	service = manager.New(configuration, nil)
 	statuses, err = service.Status(context.Background(), "example")
 	if err != nil || statuses[0].Schedule.NextRetry != nil {
 		test.Fatalf("disabled retry shown as active: %+v %v", statuses, err)
 	}
 	configuration.Scheduler.Retry.Enabled = true
 	configuration.Certificates[0].Env["CF_DNS_API_TOKEN"] = "rotated-secret"
+	service = manager.New(configuration, nil)
 	statuses, err = service.Status(context.Background(), "example")
 	if err != nil || statuses[0].Schedule.NextRetry != nil || statuses[0].Schedule.Last.CertificateRetry.Attempts != 1 {
 		test.Fatalf("unrelated saved retry resumed after policy change: %+v %v", statuses, err)
@@ -513,6 +516,7 @@ func TestDaemonInterruptedAttemptRecoversWithoutRepeatingACME(test *testing.T) {
 			}
 			configuration.Certificates[0].Env["FIXTURE_MODE"] = "fail-before"
 			configuration.Scheduler.Retry.Jitter = false
+			service = manager.New(configuration, nil)
 			clock := newClock()
 			stop := retryDaemon(test, service, clock)
 			request := clock.next(test)

@@ -151,7 +151,10 @@ Back it up and protect it as private-key material.
 Manager readers and writers use `<data>/locks/<name>.lock`; lock files remain in
 place. Lego execution then acquires `<data>/locks/accounts/<account-id>.lock` and
 holds it through account validation, child execution and final account validation.
-The order is global concurrency slot, certificate lock, account lock. Account
+Mutating Manager operations first hold shared CA policy ownership for the whole
+selected batch; a daemon holds it for its entire lifetime, including cleanup.
+The order is CA policy ownership, global concurrency slot, certificate lock,
+account lock. Account
 waiting uses the task context and supports cancellation. The account lock is
 released before deployment acquires any container lock. Hook processing does not
 reacquire either parent lock. External readers do not participate in those locks. Mount the parent
@@ -172,8 +175,11 @@ needed for the process-fixture suite.
 
 ## Interfaces for subsequent tickets
 
-- `manager.New(*config.Config, *zap.Logger) *Manager` accepts an already effective,
-  validated configuration and an injected logger. A nil logger disables logging.
+- `(*config.Config).Snapshot() *config.Config` copies mutable configuration data
+  while preserving the private resolved account identity, EAB values and secrets.
+- `manager.New(*config.Config, *zap.Logger) *Manager` deep copies an already
+  effective, validated configuration. It accepts an injected logger; nil disables
+  logging.
 - `(*Manager).Issue(context.Context, name string) error` performs one selected
   issuance/recovery round. Empty name selects all. It owns per-certificate locks;
   aggregated errors preserve their underlying causes.
@@ -183,7 +189,7 @@ needed for the process-fixture suite.
   CLI then calls Deploy unless `--no-deploy` is set. These rounds acquire the
   shared Manager concurrency slot before the certificate lock.
 - `(*Manager).Snapshot(context.Context, name string) (*certificate.Snapshot, error)`
-  acquires the certificate lock and recovers a validated matching snapshot. Its
+  owns CA policy and acquires the certificate lock to recover a validated matching snapshot. Its
   owned byte buffers can be retained after the lock is released. Deployment owns
   its own certificate lock through recovery, remote operations and state commit;
   it must not call Snapshot while holding that same lock.

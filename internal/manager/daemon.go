@@ -13,7 +13,7 @@ import (
 	"lego-manager/internal/logging"
 )
 
-func (manager *Manager) Daemon(ctx context.Context, name string, clock Clock) error {
+func (manager *Manager) Daemon(ctx context.Context, name string, clock Clock) (result error) {
 	if clock == nil {
 		clock = systemClock{}
 	}
@@ -24,6 +24,15 @@ func (manager *Manager) Daemon(ctx context.Context, name string, clock Clock) er
 	if manager.configuration.Scheduler.Concurrency < 1 || manager.configuration.Scheduler.Timeout <= 0 {
 		return permanent(fmt.Errorf("invalid scheduler limits"))
 	}
+	owned, release, err := manager.ownPolicy(ctx)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil
+		}
+		return err
+	}
+	ctx = owned
+	defer func() { result = errors.Join(result, release()) }()
 	for _, plan := range plans {
 		if err := manager.saveSchedule(ctx, plan); err != nil {
 			if ctx.Err() != nil {
@@ -54,7 +63,6 @@ func (manager *Manager) Daemon(ctx context.Context, name string, clock Clock) er
 	manager.logger.Info("daemon started", zap.Int("certificates", len(plans)))
 	workers.Wait()
 	close(failures)
-	var result error
 	for err := range failures {
 		result = errors.Join(result, err)
 	}

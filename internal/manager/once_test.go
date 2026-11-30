@@ -234,6 +234,7 @@ func TestOnceSelectsIssuanceForPolicyDriftWithoutForce(test *testing.T) {
 			case "server":
 				reloadFixtureServer(test, filename, configuration, "https://staging.invalid/directory")
 			}
+			service = manager.New(configuration, nil)
 			if err := service.Once(context.Background(), "example"); err != nil {
 				test.Fatal(err)
 			}

@@ -17,10 +17,15 @@ import (
 	"lego-manager/internal/logging"
 )
 
-func (manager *Manager) Renew(ctx context.Context, name string, force bool) error {
+func (manager *Manager) Renew(ctx context.Context, name string, force bool) (result error) {
 	if force && name == "" {
 		return fmt.Errorf("forced renewal requires a managed certificate name")
 	}
+	ctx, release, err := manager.ownPolicy(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { result = errors.Join(result, release()) }()
 	found := name == ""
 	var failures []error
 	for _, policy := range manager.configuration.Certificates {

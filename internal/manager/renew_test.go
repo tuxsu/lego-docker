@@ -97,6 +97,7 @@ func TestRenewUpdatesAndPreservesPreviousMaterialOnFailure(test *testing.T) {
 			test.Setenv("FIXTURE_MODE", mode)
 			test.Setenv("FIXTURE_EXPECT_FORCE", "true")
 			configuration.Certificates[0].RenewDays = 17
+			operation = manager.New(configuration, nil)
 			if err := operation.Renew(context.Background(), "", true); err == nil {
 				test.Fatal("Manager accepted unnamed force")
 			}
@@ -164,6 +165,7 @@ func TestRenewAndIssueApplyConfigurationDrift(test *testing.T) {
 					reloadFixtureServer(test, filename, configuration, "https://other.example/directory")
 				}
 				test.Setenv("FIXTURE_MODE", "fail-before")
+				operation = manager.New(configuration, nil)
 				if operationName == "issue" {
 					err = operation.Issue(context.Background(), "example")
 				} else {
@@ -437,6 +439,7 @@ func TestKeyTypeChangeDoesNotInitializeOverPartialNativeData(test *testing.T) {
 		test.Fatal(err)
 	}
 	configuration.Certificates[0].KeyType = "ec384"
+	operation = manager.New(configuration, nil)
 	directory := filepath.Join(lego.NativePath(dataDirectory, configuration.Certificates[0]), "certificates")
 	if err := os.MkdirAll(directory, 0700); err != nil {
 		test.Fatal(err)
@@ -510,6 +513,7 @@ func TestStatusMissingSelectionTextAndDrift(test *testing.T) {
 	}
 	configuration.Certificates[0].Domains = []string{"example.com"}
 	reloadFixtureServer(test, filename, configuration, "https://new.example/directory")
+	operation = manager.New(configuration, nil)
 	statuses, err = operation.Status(context.Background(), "example")
 	if err != nil || len(statuses) != 1 || statuses[0].MatchesConfiguration || statuses[0].State != "configuration_mismatch" ||
 		len(statuses[0].Domains) != 2 || statuses[0].Server == configuration.Certificates[0].Server {

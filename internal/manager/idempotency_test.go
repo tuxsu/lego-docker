@@ -202,6 +202,7 @@ func TestDeployReconcilesEachChangedInputIndependently(test *testing.T) {
 					test.Fatal(err)
 				}
 			}
+			service = manager.New(configuration, nil)
 			err := service.Deploy(context.Background(), "", false)
 			if (err != nil) != expectError {
 				test.Fatalf("wrong reconcile result: %v", err)
