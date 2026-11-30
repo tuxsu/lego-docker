@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"time"
 
+	"go.uber.org/zap"
+
 	"lego-manager/internal/certificate"
 	"lego-manager/internal/config"
 	"lego-manager/internal/deploy"
@@ -58,9 +60,13 @@ func (manager *Manager) deployLocked(ctx context.Context, policy config.Certific
 	store := certificate.NewStore(manager.configuration.Storage.Path, policy)
 	metadata, err := store.Inspect(directory, time.Now())
 	if err != nil {
+		logger.Warn("deployment paused", zap.String("reason", "validated materials unavailable"),
+			zap.String("remedy", "use issue for the selected CA or restore material backup"))
 		return permanent(fmt.Errorf("deployment paused: validated materials unavailable; use issue or restore backup: %w", errors.Join(certificate.ErrPolicy, err)))
 	}
 	if !metadata.MatchesPolicy(policy) {
+		logger.Warn("deployment paused", zap.String("reason", "recorded CA or materials differ from current policy"),
+			zap.String("remedy", "use issue for the selected CA"))
 		return permanent(fmt.Errorf("deployment paused: recorded CA or materials differ from current policy; use issue for selected CA: %w", certificate.ErrPolicy))
 	}
 	snapshot, err := store.Recover(directory, time.Now())

@@ -502,6 +502,12 @@ func TestCASwitchCLIFailureCannotPublishThroughDeployment(test *testing.T) {
 	if code := cli.Execute(context.Background(), []string{"once", "--config", saveCLIConfig(test, configuration)}, &stdout, &stderr); code == 0 {
 		test.Fatal("CLI concealed failed CA switch")
 	}
+	output := stderr.String() + stdout.String()
+	if !strings.Contains(output, `"msg":"deployment paused"`) ||
+		!strings.Contains(output, `"reason":"recorded CA or materials differ from current policy"`) ||
+		strings.Contains(output, "fixture-secret") {
+		test.Fatalf("CLI did not explain safe deployment pause: %s", output)
+	}
 	if !reflect.DeepEqual(before, publishedFiles(test, root)) {
 		test.Fatal("CLI deployment silently published failed CA switch")
 	}
