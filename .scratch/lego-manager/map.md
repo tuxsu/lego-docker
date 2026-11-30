@@ -10,6 +10,7 @@
 
 ## Decisions-so-far
 
+- [01 配置验证与 CLI 基础](issues/01-validate-config.md) 已完成；实施 `cdf658c`、合并集成 `426a6d0`。原始 YAML golden、全部 Go 测试、vet、模块验证及 Linux amd64/arm64/armv7 交叉编译通过。公开复用 config.Load/Secrets、cli.NewCommand/LoadConfig/Execute、logging.New/NewLineWriter；race 受缺少 gcc 限制，Linux 运行验收与扩展日志仍由后续票据负责。
 - 实施基线为 `099da2c`，保留既有规格及 Docker 制品；实现分支为 `integration/lego-manager`，未触发任何远程发布。
 - 共享存储原语已加入：可取消的跨进程锁、保留锁文件、0600 原子 JSON、同目录临时写入及 Linux 目录 fsync。Windows 已验证锁竞争、进程异常退出释锁和写入失败保留旧状态；并发读取下的原子 rename 与目录 fsync 属于待 Linux 验证的生产契约。
 - 固定 Lego v5 源码补查确认参数必须放在 run 后；资源 JSON 决定初始化分支，Key Type 变化不会自动绕过续期时间。详见 `research/lego.md`，后续签发/恢复模块据此实现。
