@@ -21,6 +21,8 @@ Windows 的打开文件替换不满足本项目 Linux 原子 rename 契约，`Te
 - 01 在合并集成后的 `713a434` 通过全项目测试、vet、模块校验、diff 检查、Windows 构建及 Linux amd64/arm64/arm/v7 交叉编译。原始配置示例经公开 Load 接口回归。详细证据见对应票据 Answer。
 - 03 在合并集成后的 `c3448d4` 通过全项目测试、vet、模块校验、diff 检查及 Linux 三架构交叉编译。测试进程验证签发、恢复、Hook、隔离、超时/后代清理、凭据保护及损坏处理；详细证据见对应票据 Answer。
 - 03 显式启用 cgo 尝试 race 检查后，Go 报错 `cgo: C compiler "gcc" not found: exec: "gcc": executable file not found in %PATH%`。这不是 race 通过。
+- 04 的 `5414c66` 通过全项目测试、vet、模块校验、完整 race 及 Linux 三架构交叉编译，覆盖已有证书续期、配置漂移、资源恢复和只读状态查询。后续补齐要求的 `status --output text|json`，合入 05 和 CI 研究后在 `2a01825` 再通过全项目测试、vet、diff 检查及定向 status race；非法输出值也有回归。
+- 05 的 `40c0470` 通过全项目测试、vet、完整 race 及 Linux 三架构交叉编译。与 04 合并到 `c05f8fe` 时只处理 CLI 注册和 map 冲突，合并后完整测试与完整 race 通过。协议测试使用 Docker SDK 的 HTTP 测试服务，没有访问真实 Docker daemon；当时普通部署缓存跳过仍属于 06 的待实现范围。
 
 ## Windows race 补充验证
 

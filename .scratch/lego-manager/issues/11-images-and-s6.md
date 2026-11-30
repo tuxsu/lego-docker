@@ -24,3 +24,8 @@ Blocked by: 07
 ## 执行约束
 
 当前 Windows 只编写构建与验证制品并执行适用 Go 交叉编译；禁止实际执行 Docker 命令、Docker daemon 操作或 WSL。真实镜像及 PID 1 验收留给 Linux。
+
+## Comments
+
+- 2026-11-30：固定镜像、s6 校验和及 runtime bundle 的官方依据已保存到 [构建研究](../research/build.md)。工作区外的详细候选脚本只按 `$1=daemon` 分支，并明确尚未验证 CLI 参数顺序；不能直接当作完成实现。需要核对全局参数位于命令前的 `--config /config/config.yaml daemon`，以及配置路径本身名为 `daemon` 的 `--config daemon issue`，避免任意包含 daemon 字样就错误启用监督服务。帮助命令也应结束后退出，不留服务或形成重启。
+- argv 文件方案若被采用，Linux 回归必须验证空参数、空格、单引号、换行、尾随换行和 Shell 元字符逐字保留，不发生额外执行。候选脚本的安全引用及尾随标记做法仍需真实执行验证；不以静态文本匹配代替参数、退出码和进程行为检查。
