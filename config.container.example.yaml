@@ -1,0 +1,20 @@
+version: 1
+timezone: UTC
+scheduler:
+  cron: "23 3 * * *"
+  run_on_start: false
+storage:
+  path: /data
+lego:
+  binary: /usr/bin/lego
+docker:
+  enabled: false
+defaults:
+  server: https://acme-staging-v02.api.letsencrypt.org/directory
+  email: operator@example.invalid
+  dns: cloudflare
+certificates:
+  - name: example
+    domains: [example.invalid]
+    env:
+      CLOUDFLARE_DNS_API_TOKEN: "${CF_DNS_API_TOKEN}"

@@ -1,0 +1,3 @@
+#!/bin/sh
+set -eu
+exec /command/s6-svc -h /run/service/lego-manager

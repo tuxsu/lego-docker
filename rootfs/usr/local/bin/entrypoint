@@ -1,0 +1,44 @@
+#!/bin/sh
+set -eu
+
+command=
+value=0
+for argument do
+    if [ "$value" = 1 ]; then
+        value=0
+        continue
+    fi
+    case "$argument" in
+        --help|-h|--help=true) command=help; break ;;
+        --config|--data-dir|--log-level|--log-format|--name) value=1 ;;
+        --config=*|--data-dir=*|--log-level=*|--log-format=*|--name=*|--no-deploy|--no-deploy=*|--help=false) ;;
+        --) break ;;
+        -*) command=invalid; break ;;
+        *) if [ -z "$command" ]; then command=$argument; fi ;;
+    esac
+done
+
+unset S6_RUNTIME_PROFILE
+export S6_READ_ONLY_ROOT=1
+export S6_BEHAVIOUR_IF_STAGE2_FAILS=2
+if [ "$command" = daemon ]; then
+    umask 077
+    mkdir -p /run/lego-manager
+    chmod 0700 /run/lego-manager
+    rm -f /run/lego-manager/argv
+    {
+        printf 'set --'
+        for argument do
+            quoted=$(printf '%sx' "$argument" | sed "s/'/'\\\\''/g")
+            printf " '%s'" "${quoted%x}"
+        done
+        printf '\n'
+    } > /run/lego-manager/argv
+    export S6_RUNTIME_BUNDLEDIR=/etc/lego-manager/bundles/daemon
+    export S6_CMD_RECEIVE_SIGNALS=0
+    exec /init
+fi
+
+export S6_RUNTIME_BUNDLEDIR=/etc/lego-manager/bundles/once
+export S6_CMD_RECEIVE_SIGNALS=1
+exec /init /command/with-contenv /usr/bin/lego-manager "$@"

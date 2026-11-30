@@ -1,0 +1,4 @@
+#!/command/with-contenv /bin/sh
+set -eu
+. /run/lego-manager/argv
+exec /usr/bin/lego-manager "$@"

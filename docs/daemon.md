@@ -134,3 +134,10 @@ Cross-compilation does not prove these runtime properties.
 No Docker commands, Docker daemon, WSL or production ACME are needed for these
 fixture suites. Real s6/PID 1 supervision, container stop grace periods, mounts
 and filesystem durability remain separate Linux/container acceptance work.
+# Container operation
+
+The image defaults to `once`; Compose explicitly selects the supervised daemon.
+See [container lifecycle and build contract](images.md) for pinned inputs, immutable
+s6 runtime bundles, the 30s/35s/45s shutdown budgets, read-only mounts, direct
+supervised-Manager HUP delivery, and the unexecuted Linux acceptance entrypoints.
+
