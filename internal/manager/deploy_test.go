@@ -290,11 +290,11 @@ func TestDeployKeepsCertificateLockedThroughRemoteCopy(test *testing.T) {
 	}
 }
 
-func TestCLIDeployAndIssueDeployHealthyCertificatesDespiteOtherIssueFailure(test *testing.T) {
-	for _, operation := range []string{"deploy", "issue"} {
+func TestCLIDeploysHealthyCertificatesDespiteOtherCertificateFailure(test *testing.T) {
+	for _, operation := range []string{"deploy", "issue", "renew"} {
 		test.Run(operation, func(test *testing.T) {
 			configuration, fixture := deploymentFixture(test)
-			if operation == "issue" {
+			if operation != "deploy" {
 				broken := configuration.Certificates[0]
 				broken.Name, broken.Deploy = "broken", nil
 				configuration.Certificates = append([]config.Certificate{broken}, configuration.Certificates...)

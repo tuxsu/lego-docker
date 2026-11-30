@@ -128,9 +128,7 @@ func (manager *Manager) inspectSchedule(directory string, policy config.Certific
 	}
 	status.Schedule.Last = &state
 	for phase, retry := range map[string]*RetryState{"certificate": state.CertificateRetry, "deployment": state.DeploymentRetry} {
-		if !manager.retryPending(retry) ||
-			retry.Key != manager.retryKey(policy, phase) ||
-			phase == "deployment" && (!manager.configuration.Docker.Enabled || len(policy.Deploy) == 0) {
+		if !manager.retryEligible(policy, phase, retry) {
 			continue
 		}
 		if status.Schedule.NextRetry == nil || retry.NextRetry.Before(*status.Schedule.NextRetry) {

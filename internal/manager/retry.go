@@ -38,6 +38,11 @@ func (manager *Manager) retryPending(retry *RetryState) bool {
 		(settings.MaxAttempts == 0 || retry.Attempts < uint64(settings.MaxAttempts))
 }
 
+func (manager *Manager) retryEligible(policy config.Certificate, phase string, retry *RetryState) bool {
+	return manager.retryPending(retry) && retry.Key == manager.retryKey(policy, phase) &&
+		(phase != "deployment" || manager.configuration.Docker.Enabled && len(policy.Deploy) != 0)
+}
+
 func (manager *Manager) taskPhases(ctx context.Context, name string) (bool, bool, error) {
 	run, daemon := ctx.Value(daemonRunKey{}).(daemonRun)
 	if !daemon || !run.retryOnly && !run.startup {
@@ -61,7 +66,8 @@ func (manager *Manager) taskPhases(ctx context.Context, name string) (bool, bool
 		deploymentPending := state.DeploymentRetry != nil && state.DeploymentRetry.Result != "success" &&
 			state.DeploymentRetry.Key == manager.retryKey(policy, "deployment") && manager.configuration.Docker.Enabled && len(policy.Deploy) != 0
 		if run.startup && (certificatePending || deploymentPending) {
-			return certificatePending, deploymentPending, nil
+			return certificatePending || manager.configuration.Scheduler.RunOnStart || manager.nativeFingerprint(policy) == "",
+				deploymentPending, nil
 		}
 		if !run.retryOnly {
 			return true, true, nil

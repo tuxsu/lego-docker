@@ -1,13 +1,11 @@
 package cli
 
 import (
-	"errors"
+	"context"
 	"fmt"
 
 	"github.com/spf13/cobra"
-	"go.uber.org/zap"
 
-	"lego-manager/internal/logging"
 	"lego-manager/internal/manager"
 )
 
@@ -20,24 +18,9 @@ func renewCommand() *cobra.Command {
 			if force && name == "" {
 				return fmt.Errorf("renew --force requires --name")
 			}
-			configuration, err := LoadConfig(command)
-			if err != nil {
-				return err
-			}
-			noDeploy, _ := command.Flags().GetBool("no-deploy")
-			logger, _, err := logging.New(configuration.Logging, command.OutOrStdout(), command.ErrOrStderr(), configuration.Secrets())
-			if err != nil {
-				return err
-			}
-			service := manager.New(configuration, logger)
-			operationError := service.Renew(command.Context(), name, force)
-			if !noDeploy {
-				operationError = errors.Join(operationError, service.Deploy(command.Context(), name, false))
-			}
-			if operationError != nil {
-				logger.Named("cli").Error("renew failed", zap.Error(operationError))
-			}
-			return businessError("renew", errors.Join(operationError, logger.Sync()))
+			return runCertificateOperation(command, "renew", func(service *manager.Manager, ctx context.Context, name string) error {
+				return service.Renew(ctx, name, force)
+			})
 		},
 	}
 	command.Flags().String("name", "", "Select one managed certificate")

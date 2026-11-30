@@ -214,61 +214,92 @@ func retryDaemon(test *testing.T, service *manager.Manager, clock *controlledClo
 	return stop
 }
 
-func TestDaemonDeploymentRetrySurvivesRestartWithoutCertificateAttempt(test *testing.T) {
-	configuration, fixture := deploymentFixture(test)
-	configuration.Docker.WatchEvents = false
-	configuration.Scheduler.RunOnStart = false
-	configuration.Scheduler.Retry.Jitter = false
-	configuration.Scheduler.Retry.InitialInterval = 10 * time.Second
-	var down atomic.Bool
-	down.Store(true)
-	var attempts atomic.Int32
-	fixture.handle = func(writer http.ResponseWriter, request *http.Request) bool {
-		if request.URL.Path == "/v1.52/containers/json" {
-			attempts.Add(1)
-			if down.Load() {
-				http.Error(writer, "Docker unavailable", http.StatusServiceUnavailable)
-				return true
+func TestDaemonDeploymentRetryPreservesStartupRenewalPolicy(test *testing.T) {
+	for _, runOnStart := range []bool{false, true} {
+		test.Run(map[bool]string{false: "disabled", true: "enabled"}[runOnStart], func(test *testing.T) {
+			configuration, fixture := deploymentFixture(test)
+			executable, err := os.Executable()
+			if err != nil {
+				test.Fatal(err)
 			}
-		}
-		return false
+			configuration.Lego.Binary = executable
+			configuration.Certificates[0].Env["FIXTURE_MODE"] = "renew-skip"
+			trace := configuration.Certificates[0].Env["FIXTURE_TRACE"]
+			configuration.Docker.WatchEvents = false
+			configuration.Scheduler.RunOnStart = false
+			configuration.Scheduler.Retry.Jitter = false
+			configuration.Scheduler.Retry.InitialInterval = 10 * time.Second
+			var down atomic.Bool
+			down.Store(true)
+			var attempts atomic.Int32
+			fixture.handle = func(writer http.ResponseWriter, request *http.Request) bool {
+				if request.URL.Path == "/v1.52/containers/json" {
+					attempts.Add(1)
+					if down.Load() {
+						http.Error(writer, "Docker unavailable", http.StatusServiceUnavailable)
+						return true
+					}
+				}
+				return false
+			}
+			service := manager.New(configuration, nil)
+			clock := newClock()
+			stop := retryDaemon(test, service, clock)
+			request := clock.next(test)
+			start := clock.Now()
+			if !request.at.Equal(start.Add(10*time.Second)) || attempts.Load() != 2 {
+				test.Fatalf("deployment was not queued independently: %s, attempts %d", request.at, attempts.Load())
+			}
+			before := retryStatus(test, service, "certificate")
+			deploymentBefore := retryStatus(test, service, "deployment")
+			stop()
+			clock.mutex.Lock()
+			clock.now = start.Add(3 * time.Second)
+			clock.mutex.Unlock()
+			configuration.Scheduler.RunOnStart = runOnStart
+			service = manager.New(configuration, nil)
+			stop = retryDaemon(test, service, clock)
+			request = clock.next(test)
+			expectedTrace := "x"
+			if runOnStart {
+				expectedTrace += "x"
+			}
+			if data, err := os.ReadFile(trace); err != nil || string(data) != expectedTrace {
+				test.Fatalf("startup renewal policy was ignored: trace %q, expected %q, error %v", data, expectedTrace, err)
+			}
+			afterStartup := retryStatus(test, service, "certificate")
+			deploymentStartup := retryStatus(test, service, "deployment")
+			if attempts.Load() != 2 || !request.at.Equal(start.Add(10*time.Second)) ||
+				deploymentStartup["next_retry"] != deploymentBefore["next_retry"] || deploymentStartup["attempts"] != float64(1) {
+				test.Fatalf("restart bypassed deployment backoff: %s, attempts %d, retry %+v", request.at, attempts.Load(), deploymentStartup)
+			}
+			if runOnStart == (before["last_attempt"] == afterStartup["last_attempt"]) {
+				test.Fatalf("startup certificate attempt did not follow run_on_start: before %+v after %+v", before, afterStartup)
+			}
+			down.Store(false)
+			clock.advance(request, request.at)
+			clock.next(test)
+			after := retryStatus(test, service, "certificate")
+			retry := retryStatus(test, service, "deployment")
+			if afterStartup["last_attempt"] != after["last_attempt"] || after["result"] != "success" ||
+				retry["result"] != "success" || retry["attempts"] != float64(2) || retry["next_retry"] != nil {
+				test.Fatalf("deployment retry changed certificate outcome: before %+v after %+v deployment %+v", afterStartup, after, retry)
+			}
+			if data, err := os.ReadFile(trace); err != nil || string(data) != expectedTrace {
+				test.Fatalf("deployment retry invoked certificate operation: trace %q, error %v", data, err)
+			}
+			if arguments, err := os.ReadFile(trace + ".args"); err != nil || strings.Contains(string(arguments), "--renew-force") {
+				test.Fatalf("startup check forced renewal: arguments %q, error %v", arguments, err)
+			}
+			fixture.mutex.Lock()
+			copies := len(fixture.copies["first"]) + len(fixture.copies["second"])
+			fixture.mutex.Unlock()
+			if copies == 0 {
+				test.Fatal("Docker recovery did not deploy existing materials")
+			}
+			stop()
+		})
 	}
-	service := manager.New(configuration, nil)
-	clock := newClock()
-	stop := retryDaemon(test, service, clock)
-	request := clock.next(test)
-	start := clock.Now()
-	if !request.at.Equal(start.Add(10*time.Second)) || attempts.Load() != 2 {
-		test.Fatalf("deployment was not queued independently: %s, attempts %d", request.at, attempts.Load())
-	}
-	before := retryStatus(test, service, "certificate")
-	stop()
-	clock.mutex.Lock()
-	clock.now = start.Add(3 * time.Second)
-	clock.mutex.Unlock()
-	configuration.Scheduler.RunOnStart = true
-	service = manager.New(configuration, nil)
-	stop = retryDaemon(test, service, clock)
-	request = clock.next(test)
-	if attempts.Load() != 2 || !request.at.Equal(start.Add(10*time.Second)) {
-		test.Fatalf("restart bypassed saved due time: %s, attempts %d", request.at, attempts.Load())
-	}
-	down.Store(false)
-	clock.advance(request, request.at)
-	clock.next(test)
-	after := retryStatus(test, service, "certificate")
-	retry := retryStatus(test, service, "deployment")
-	if before["last_attempt"] != after["last_attempt"] || after["result"] != "success" ||
-		retry["result"] != "success" || retry["attempts"] != float64(2) || retry["next_retry"] != nil {
-		test.Fatalf("deployment retry changed certificate outcome: before %+v after %+v deployment %+v", before, after, retry)
-	}
-	fixture.mutex.Lock()
-	copies := len(fixture.copies["first"]) + len(fixture.copies["second"])
-	fixture.mutex.Unlock()
-	if copies == 0 {
-		test.Fatal("Docker recovery did not deploy existing materials")
-	}
-	stop()
 }
 
 func TestDaemonRetryBackoffBoundariesAndAttemptLimit(test *testing.T) {
@@ -314,6 +345,44 @@ func TestDaemonRetryBackoffBoundariesAndAttemptLimit(test *testing.T) {
 	}
 }
 
+func TestDaemonStartupPreservesCertificateBackoff(test *testing.T) {
+	filename, _, trace := fixtureConfig(test)
+	configuration, err := config.Load(filename, config.Overrides{})
+	if err != nil {
+		test.Fatal(err)
+	}
+	service := manager.New(configuration, nil)
+	if err := service.Issue(context.Background(), "example"); err != nil {
+		test.Fatal(err)
+	}
+	configuration.Certificates[0].Env["FIXTURE_MODE"] = "fail-before"
+	configuration.Scheduler.RunOnStart = true
+	configuration.Scheduler.Retry.Jitter = false
+	configuration.Scheduler.Retry.InitialInterval = 10 * time.Second
+	clock := newClock()
+	stop := retryDaemon(test, service, clock)
+	request := clock.next(test)
+	before := retryStatus(test, service, "certificate")
+	stop()
+	clock.mutex.Lock()
+	clock.now = clock.now.Add(3 * time.Second)
+	clock.mutex.Unlock()
+	service = manager.New(configuration, nil)
+	retryDaemon(test, service, clock)
+	restarted := clock.next(test)
+	after := retryStatus(test, service, "certificate")
+	if data, err := os.ReadFile(trace); err != nil || string(data) != "xx" ||
+		!restarted.at.Equal(request.at) || before["last_attempt"] != after["last_attempt"] ||
+		before["next_retry"] != after["next_retry"] || after["attempts"] != float64(1) {
+		test.Fatalf("startup bypassed certificate backoff: before %+v after %+v trace %q error %v", before, after, data, err)
+	}
+	clock.advance(restarted, restarted.at)
+	clock.next(test)
+	if retry := retryStatus(test, service, "certificate"); retry["attempts"] != float64(2) {
+		test.Fatalf("certificate retry did not resume when due: %+v", retry)
+	}
+}
+
 func TestDaemonRetryStatusAndConfigurationIdentity(test *testing.T) {
 	filename, directory, _ := fixtureConfig(test)
 	configuration, err := config.Load(filename, config.Overrides{})
@@ -342,8 +411,12 @@ func TestDaemonRetryStatusAndConfigurationIdentity(test *testing.T) {
 			test.Fatalf("JSON status hid retry evidence: %s", stdout.String())
 		}
 	}
-	configuration.Scheduler.Retry.Enabled = false
 	statuses, err := service.Status(context.Background(), "example")
+	if err != nil || statuses[0].Schedule.NextRetry == nil || !statuses[0].Schedule.NextRetry.Equal(request.at) {
+		test.Fatalf("status changed the saved retry timestamp: %+v %v", statuses, err)
+	}
+	configuration.Scheduler.Retry.Enabled = false
+	statuses, err = service.Status(context.Background(), "example")
 	if err != nil || statuses[0].Schedule.NextRetry != nil {
 		test.Fatalf("disabled retry shown as active: %+v %v", statuses, err)
 	}

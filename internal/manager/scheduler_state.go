@@ -106,13 +106,7 @@ func (manager *Manager) nextRetry(ctx context.Context, policy config.Certificate
 		return next, err
 	}
 	for phase, retry := range map[string]*RetryState{"certificate": state.CertificateRetry, "deployment": state.DeploymentRetry} {
-		if !manager.retryPending(retry) {
-			continue
-		}
-		if phase == "deployment" && (!manager.configuration.Docker.Enabled || len(policy.Deploy) == 0) {
-			continue
-		}
-		if retry.Key != manager.retryKey(policy, phase) {
+		if !manager.retryEligible(policy, phase, retry) {
 			continue
 		}
 		due := *retry.NextRetry

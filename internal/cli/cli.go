@@ -58,25 +58,7 @@ func NewCommand() *cobra.Command {
 	issue := &cobra.Command{
 		Use: "issue", Short: "Issue missing certificates and recover valid materials", Args: noArguments,
 		RunE: func(command *cobra.Command, _ []string) error {
-			configuration, err := LoadConfig(command)
-			if err != nil {
-				return err
-			}
-			noDeploy, _ := command.Flags().GetBool("no-deploy")
-			logger, _, err := logging.New(configuration.Logging, command.OutOrStdout(), command.ErrOrStderr(), configuration.Secrets())
-			if err != nil {
-				return err
-			}
-			name, _ := command.Flags().GetString("name")
-			service := manager.New(configuration, logger)
-			operationError := service.Issue(command.Context(), name)
-			if !noDeploy {
-				operationError = errors.Join(operationError, service.Deploy(command.Context(), name, false))
-			}
-			if operationError != nil {
-				logger.Named("cli").Error("issue failed", zap.Error(operationError))
-			}
-			return businessError("issue", errors.Join(operationError, logger.Sync()))
+			return runCertificateOperation(command, "issue", (*manager.Manager).Issue)
 		},
 	}
 	issue.Flags().String("name", "", "Select one managed certificate")
@@ -98,6 +80,28 @@ func NewCommand() *cobra.Command {
 		},
 	})
 	return root
+}
+
+func runCertificateOperation(command *cobra.Command, operation string, execute func(*manager.Manager, context.Context, string) error) error {
+	configuration, err := LoadConfig(command)
+	if err != nil {
+		return err
+	}
+	logger, _, err := logging.New(configuration.Logging, command.OutOrStdout(), command.ErrOrStderr(), configuration.Secrets())
+	if err != nil {
+		return err
+	}
+	name, _ := command.Flags().GetString("name")
+	noDeploy, _ := command.Flags().GetBool("no-deploy")
+	service := manager.New(configuration, logger)
+	operationError := execute(service, command.Context(), name)
+	if !noDeploy {
+		operationError = errors.Join(operationError, service.Deploy(command.Context(), name, false))
+	}
+	if operationError != nil {
+		logger.Named("cli").Error(operation+" failed", zap.Error(operationError))
+	}
+	return businessError(operation, errors.Join(operationError, logger.Sync()))
 }
 
 type reportedError struct {
