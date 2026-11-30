@@ -240,6 +240,10 @@ A later issue task can validate and recover that material without another ACME
 request. Within the same identity, a nonzero exit remains recoverable when
 different, matching, valid material was saved. An export failure does not itself
 trigger another ACME operation.
+While a valid published snapshot records another or unknown CA identity,
+read-only inspection reports that recorded provenance ahead of uncommitted
+native material. Deployment cannot promote a failed switch implicitly; `issue`
+or `once` owns that recovery and publication.
 
 Both normal and forced deployment validate full CA identity, SANs, key type and
 validity before creating the Docker client. Unknown provenance and mismatches

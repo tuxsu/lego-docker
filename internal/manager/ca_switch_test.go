@@ -216,8 +216,14 @@ func TestCASwitchFailurePreservesOutputsAndRenewDoesNotInitialize(test *testing.
 			if calls, _ := os.ReadFile(trace); string(calls) != "x" {
 				test.Fatalf("renew called new CA: %q", calls)
 			}
-			if err := service.Once(context.Background(), "example"); err == nil {
+			failure := service.Once(context.Background(), "example")
+			if failure == nil {
 				test.Fatal("failed selected CA fell back or hid failure")
+			}
+			var exit *exec.ExitError
+			expectedCode := map[string]int{"fail-before": 31, "fail-after": 32, "hook-fail": 34}[mode]
+			if !errors.As(failure, &exit) || exit.ExitCode() != expectedCode {
+				test.Fatalf("switch failure lost child cause: %v", failure)
 			}
 			if !reflect.DeepEqual(before, publishedFiles(test, root)) {
 				test.Fatal("failed CA switch changed previous valid outputs or recovery")
@@ -465,6 +471,9 @@ func TestCADeploymentCacheIncludesIdentityEvenForSameCertificate(test *testing.T
 	configuration = changedCA(test, configuration, "name")
 	seedNative(test, configuration.Storage.Path, configuration.Certificates[0],
 		snapshot.Files["fullchain.pem"], snapshot.Files["chain.pem"], snapshot.Files["privkey.pem"])
+	if err := manager.New(configuration, nil).Issue(context.Background(), "example"); err != nil {
+		test.Fatalf("failed to publish trusted selected native material: %v", err)
+	}
 	if err := manager.New(configuration, nil).Deploy(context.Background(), "example", false); err != nil {
 		test.Fatal(err)
 	}
@@ -472,5 +481,37 @@ func TestCADeploymentCacheIncludesIdentityEvenForSameCertificate(test *testing.T
 	defer fixture.mutex.Unlock()
 	if len(fixture.copies["first"]) != 6 || len(fixture.copies["second"]) != 6 {
 		test.Fatal("new CA reused an old identity deployment success cache")
+	}
+}
+
+func TestCASwitchCLIFailureCannotPublishThroughDeployment(test *testing.T) {
+	configuration, fixture := deploymentFixture(test)
+	if err := manager.New(configuration, nil).Deploy(context.Background(), "example", false); err != nil {
+		test.Fatal(err)
+	}
+	root := configuration.Storage.Path
+	before := publishedFiles(test, root)
+	configuration = changedCA(test, configuration, "name")
+	executable, err := os.Executable()
+	if err != nil {
+		test.Fatal(err)
+	}
+	configuration.Lego.Binary = executable
+	configuration.Certificates[0].Env["FIXTURE_MODE"] = "hook-fail"
+	var stdout, stderr bytes.Buffer
+	if code := cli.Execute(context.Background(), []string{"once", "--config", saveCLIConfig(test, configuration)}, &stdout, &stderr); code == 0 {
+		test.Fatal("CLI concealed failed CA switch")
+	}
+	if !reflect.DeepEqual(before, publishedFiles(test, root)) {
+		test.Fatal("CLI deployment silently published failed CA switch")
+	}
+	statuses, err := manager.New(configuration, nil).Status(context.Background(), "example")
+	if err != nil || statuses[0].CAMatch != "mismatch" || statuses[0].RecordedCA == nil || statuses[0].RecordedCA.Name != "primary" {
+		test.Fatalf("status concealed retained published identity: %+v %v", statuses, err)
+	}
+	fixture.mutex.Lock()
+	defer fixture.mutex.Unlock()
+	if len(fixture.copies["first"]) != 3 || len(fixture.copies["second"]) != 3 {
+		test.Fatal("failed CLI switch changed existing business files")
 	}
 }

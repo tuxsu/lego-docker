@@ -434,11 +434,14 @@ func (store *Store) Inspect(nativeDirectory string, now time.Time) (*Metadata, e
 	if err := store.checkSchema(); err != nil {
 		return nil, err
 	}
+	published, publishedError := store.readPublished(now, false)
+	if publishedError == nil && !published.Metadata.MatchesCA(store.policy) {
+		return &published.Metadata, nil
+	}
 	native, nativeError := readNative(nativeDirectory, store.policy, now, false)
 	if nativeError == nil {
 		return &native.Metadata, nil
 	}
-	published, publishedError := store.readPublished(now, false)
 	if publishedError == nil {
 		return &published.Metadata, nil
 	}
