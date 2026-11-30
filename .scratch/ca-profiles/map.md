@@ -6,6 +6,8 @@
 
 ## Decisions-so-far
 
+- [05 CA 身份切换与安全部署闭环](issues/05-ca-switch-deployment.md#answer) 已完成并合入 06：共享材料匹配规则、完整非敏感重试/缓存身份、只读 CA 来源状态和安全日志；失败切换不能经 CLI 后续部署悄悄发布，普通/force 在 Docker HTTP 前拒绝不匹配，账户故障不阻断匹配快照或健康 CA。公开 CLI/Manager、真实子进程及 Docker HTTP fixture 覆盖切换、Hook/导出失败保护、daemon 下一任务、事件/协调/独立重试。独立 05 普通全量及合并 06 后相关普通/race、vet、三架构编译通过；保留 Snapshot/ownPolicy 契约。最终组合全量/race、独立双审和真实 Linux/CA 验收边界见 Answer，整体规格仍 claimed。
+
 - [06 跨进程 CA 配置冲突保护](issues/06-active-config-conflicts.md#answer) 已完成 Windows fixture 验证：Manager 深拷贝启动配置；共享 OS 所有权贯穿修改批次及 daemon 清理，以有效证书→完整 CA 身份绑定判断冲突，凭据／未使用 profile／显式绑定后的列表重排不误报。冲突修改命令与第二 daemon 返回 78＋restart，只读诊断仍可用；真实进程覆盖同配置协作、取消、硬杀最后所有者后残留记录接管及无 Lego/目标访问。普通全量、两组定向 race、vet、三架构 Linux 编译及合并最新 integration 后回归通过；Linux 运行和默认完整 race 未执行，精确版本与锁协议见 Answer。
 
 - [04 已有账户恢复与中断保护](issues/04-account-recovery.md#answer) 已完成 Windows 切片：在既有账户锁和 Lego 入口内使用官方恢复命令及确认 stdin；独立工作目录保护原密钥，验证同一公钥后仅原子替换账户 JSON，拒绝不明来源和无有效原密钥。修正实际 v5 `id`／`registration.accountURL` 不兼容并以独立字面量回归 RED→GREEN。真实子进程覆盖部分保存、中断／重试、双 CLI 同账户、健康 CA 和匹配部署；普通全量、最终定向普通／race、vet 与三架构 Linux 编译通过。Linux 父进程硬死清理、真实 CA、默认全量 race 和 EAB 组合未验收，见 Answer；整体规格仍 claimed。
