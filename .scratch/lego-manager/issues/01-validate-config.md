@@ -1,7 +1,7 @@
 # 01: 运行配置验证并报告有效的启动设置
 
 Type: task
-Status: ready-for-agent
+Status: claimed
 Blocked by: None (can start immediately)
 
 **What to build:** 运维人员可以通过 validate 检查完整配置，通过 version/help 了解版本和用法；后续业务命令使用同一份严格验证后的有效配置和安全日志入口。
@@ -25,3 +25,8 @@ Blocked by: None (can start immediately)
 ## 执行约束
 
 当前 Windows 环境不得执行 Docker 命令、Docker daemon 操作或 WSL；本票不启动生产 ACME 请求，不覆盖现有并行工作。
+
+## Comments
+
+- 2026-11-30: Claimed in `E:/lego-worktrees/01`, branch `ticket/01-validate-config`, baseline `099da2c`. Public config/CLI and logging seams are pre-agreed in the spec; validation is read-only and does not initialize Docker or invoke Lego.
+- 2026-11-30: Implemented strict version 1 configuration, effective certificate policies, bounded provider file credentials, conservative cross-rule path conflict checks, CLI validate/version/help, injected redacting Zap logger/shared level, bounded output writers, and minimal usage/interface documentation. Direct official Go proxy queries pinned this stage's dependencies, including `github.com/gofrs/flock v0.13.2` for the parent storage foundation. Red/green public-seam tests were run incrementally; CLI/logging/existing Docker HTTP mocks, focused config tests, vet, formatting, Windows build, and real `go run validate` against the parent's exact example have passed. The golden fixture test awaits the required integration merge before final full checks; ticket remains claimed until those checks finish.
