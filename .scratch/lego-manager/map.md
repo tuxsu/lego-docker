@@ -10,6 +10,7 @@
 
 ## Decisions-so-far
 
+- [03 单次申请与恢复](issues/03-issue-and-recover.md) 已完成；实施 `1240291`，通过 `368545a` 合并最新集成 `851d786`。公开 Manager Issue/Snapshot、Lego NativePath/Run、certificate Store/ReadNative/Parse；固定标准文件与单份恢复副本，Hook 不重锁，无 Docker 初始化。合并后测试、vet、模块验证通过，Linux 三架构交叉编译通过；race 缺 gcc，Linux 运行/权限及 ACME 验收未执行。初始化、挂载限制及接口详见 `docs/issuance.md` 和票据 Answer。
 - [01 配置验证与 CLI 基础](issues/01-validate-config.md) 已完成；实施 `cdf658c`、合并集成 `426a6d0`。原始 YAML golden、全部 Go 测试、vet、模块验证及 Linux amd64/arm64/armv7 交叉编译通过。公开复用 config.Load/Secrets、cli.NewCommand/LoadConfig/Execute、logging.New/NewLineWriter；race 受缺少 gcc 限制，Linux 运行验收与扩展日志仍由后续票据负责。
 - 实施基线为 `099da2c`，保留既有规格及 Docker 制品；实现分支为 `integration/lego-manager`，未触发任何远程发布。
 - 共享存储原语已加入：可取消的跨进程锁、保留锁文件、0600 原子 JSON、同目录临时写入及 Linux 目录 fsync。Windows 已验证锁竞争、进程异常退出释锁和写入失败保留旧状态；并发读取下的原子 rename 与目录 fsync 属于待 Linux 验证的生产契约。
