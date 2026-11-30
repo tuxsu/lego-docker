@@ -492,12 +492,18 @@ func TestDaemonPanicReleasesLocksAndRunsNextCheck(test *testing.T) {
 		test.Fatal("fixture did not exercise panic recovery")
 	}
 	statuses, err := service.Status(context.Background(), "example")
-	if err != nil || statuses[0].Schedule.Last.Certificate != "failed" || statuses[0].Schedule.Last.Deployment != "failed" {
+	if err != nil || statuses[0].Schedule.Last.Certificate != "failed" || statuses[0].Schedule.Last.Deployment != "unknown" {
 		test.Fatalf("panic incorrectly claimed a successful phase: %+v %v", statuses, err)
 	}
 	clock.advance(request, request.at)
-	clock.next(test)
+	request = clock.next(test)
 	data, _ := os.ReadFile(trace)
+	if string(data) != "x" {
+		test.Fatalf("panic recovery repeated certificate work: %q", data)
+	}
+	clock.advance(request, request.at)
+	clock.next(test)
+	data, _ = os.ReadFile(trace)
 	if string(data) != "xx" {
 		test.Fatalf("panic poisoned certificate lock or scheduling: %q", data)
 	}

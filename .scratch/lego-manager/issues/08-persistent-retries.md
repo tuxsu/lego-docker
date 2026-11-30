@@ -1,7 +1,7 @@
 # 08: 分别重试签发和部署，并在重启后恢复任务
 
 Type: task
-Status: ready-for-agent
+Status: claimed
 Blocked by: 07
 
 **What to build:** daemon 对签发和部署的可恢复失败分别持久化退避重试；Docker 不可用时继续管理证书，恢复后无需重新签发即可补部署。
@@ -12,15 +12,29 @@ Blocked by: 07
 
 ## Acceptance criteria
 
-- [ ] ACME 任务与部署任务的尝试次数、结果和下次时间独立持久化；部署失败只能重试部署，不直接触发重新签发。
-- [ ] 实现 enabled、initial_interval、max_interval、multiplier、max_attempts 和 jitter；max_attempts 为零在 daemon 表示持续重试，间隔、队列、内存和同时运行数量保持有界。
-- [ ] 相同任务的 Cron、手动操作和重试不会造成并发重复执行或无界重复排队；遵循既有锁顺序，退避期间不长期持有业务锁。
-- [ ] 重启恢复仍有关联的待重试任务，正确处理损坏、缺失及不兼容状态，不将未知结果标成成功或直接重新签发。
-- [ ] 永久配置错误与临时运行失败区别处理；能可靠取得 Retry-After 时尊重它，不能从不可靠 CLI 日志臆造协议字段。
-- [ ] Docker 失联不阻止无关证书申请和续期，恢复后使用现有材料部署；证书已保存但导出失败时先恢复，不直接请求新证书。
-- [ ] 单次命令仍只执行一轮；status 显示真实尝试和下次重试信息。
-- [ ] 可控制时钟的高层测试覆盖退避边界、抖动、尝试上限、重启恢复、队列合并、Docker 故障与恢复及关闭期间取消；提供故障排查说明。
+- [x] ACME 任务与部署任务的尝试次数、结果和下次时间独立持久化；部署失败只能重试部署，不直接触发重新签发。
+- [x] 实现 enabled、initial_interval、max_interval、multiplier、max_attempts 和 jitter；max_attempts 为零在 daemon 表示持续重试，间隔、队列、内存和同时运行数量保持有界。
+- [x] 相同任务的 Cron、手动操作和重试不会造成并发重复执行或无界重复排队；遵循既有锁顺序，退避期间不长期持有业务锁。
+- [x] 重启恢复仍有关联的待重试任务，正确处理损坏、缺失及不兼容状态，不将未知结果标成成功或直接重新签发。
+- [x] 永久配置错误与临时运行失败区别处理；能可靠取得 Retry-After 时尊重它，不能从不可靠 CLI 日志臆造协议字段。
+- [x] Docker 失联不阻止无关证书申请和续期，恢复后使用现有材料部署；证书已保存但导出失败时先恢复，不直接请求新证书。
+- [x] 单次命令仍只执行一轮；status 显示真实尝试和下次重试信息。
+- [x] 可控制时钟的高层测试覆盖退避边界、抖动、尝试上限、重启恢复、队列合并、Docker 故障与恢复及关闭期间取消；提供故障排查说明。
 
 ## 执行约束
 
 当前 Windows 使用进程和 HTTP mock，不执行 Docker 或 WSL；不进行生产 ACME 压测，不以盲目无限重试掩盖永久错误。
+
+## Answer
+
+- 在 `ticket/08-persistent-retries`、`E:/lego-worktrees/08` 实施，仅处理 08 及用户补充的 08/11 永久错误分类交界。复用 Manager 操作、07 的 `Clock` 和 slot→证书→容器锁；不另建业务队列、签发流程或依赖。
+- `internal/manager/retry.go` 集中 phase 选择、配置/材料身份、封顶指数退避、持久化 jitter、合并与尝试生命周期；每证书只保留签发和部署两个记录。`scheduler.json` 保持 schema 1，新增可选 `certificate_retry` / `deployment_retry`，兼容旧记录。先原子保存 unknown/interrupted，再执行并保存结果；等待期间释放锁和 slot。
+- 部署到期只执行 `Deploy`；重启优先恢复相关记录并保留原到期时间和尝试上限。Cron 与 retry 同时到期只执行一次；手动完成会清除同任务的 pending due。连续重试的间隔和计数饱和，状态大小和工作线程数量不随失败次数增长。
+- 配置身份包含 YAML/JSON 隐去的解析后 provider Env、argv 和 Lego 路径，但状态只保存 SHA-256，不保存凭据。部署身份还关联实际可用材料指纹；失效配置的旧记录只作为历史可见，不重新排队。
+- 证书输出发布失败先从 native 恢复；中断结果有有效 native 时本地恢复，无材料则永久失败并要求人工调查，不能将未知结果推断为成功或直接重发 ACME。已知材料、schema、部署状态、可执行文件和 Docker client 配置错误停止自动退避；不透明外部失败不靠文本猜分类。
+- 新增最小公开 sentinel `manager.ErrPermanent`，支持 `errors.Is`，通过现有 safe `reportedError.Unwrap` 保留。未知 scheduler schema、损坏 JSON/非法 retry 记录在初始化时失败且保留原文件；CLI 返回 78，打印仍为 `daemon failed`，供 11 的监督器识别；普通不透明失败仍为 1。不引入错误框架。
+- `CertificateStatus.Schedule.NextRetry` 为当前适用的最早 pending due；`Schedule.Last` 返回真实保存的 phase 记录。text/JSON status 均只读；禁用/过期配置的历史 due 不误报为当前活动任务。
+- 当前 Lego CLI 没有可靠的结构化 Retry-After；本地核对固定 Moby client v0.6.3 的 `request.go:checkResponseErr`，其错误仅保留状态分类/消息，不暴露该响应头。因此当前两个边界只能使用配置退避，不声称遵守不可获取的协议期限。配置示例、永久错误修复和中断结果处理见 `docs/daemon.md`。
+- TDD：高层 `TestDaemonRetryBackoffBoundariesAndAttemptLimit` 先观察首个 due 错误地为次日 Cron（预期 10 秒）失败，再实现通过。13 个新增 Manager 测试（含子场景）通过公开 Daemon/Status/CLI、受控时钟、独立 CLI 进程和真实 SDK HTTP fixture 验证边界、抖动/封顶/持续模式、关闭、重启、未知结果、导出恢复、故障隔离与队列合并。永久 scheduler 错误另有 CLI safe chain / 78 / 原文件未变断言。
+- 初始基线验证：`go test ./... -count=1 -timeout 600s` 全部通过（Manager 42.657 秒）；`go vet ./...`、`go mod verify`、`git diff --check` 通过；CGO=0 的 Linux amd64、arm64、arm/v7 交叉编译通过，制品位于仓库外 `E:/lego-native-tools/ticket08-cross-7b0cea99d4dd4fcdbd6058cb88582bda`。完整默认 race 与最终合入集成后的验证记录在收尾时补充。
+- Windows 验证不等同于 Linux 运行：未执行 Docker/daemon、WSL、生产 ACME、Linux flock/信号/s6/PID 1 或容器生命周期验收；无 push、无 PR。不修改 09 的事件/漂移模块或 10 的日志实现；最终合并保留 09 的 Daemon 生命周期 hook 与取消等待。

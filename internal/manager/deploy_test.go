@@ -278,7 +278,7 @@ func TestCLIDeployAndIssueDeployHealthyCertificatesDespiteOtherIssueFailure(test
 				test.Fatal(err)
 			}
 			arguments := []string{operation, "--config", filename}
-			expected := 1
+			expected := 78
 			if operation == "deploy" {
 				arguments, expected = append(arguments, "--force"), 0
 			}

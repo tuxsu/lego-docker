@@ -23,7 +23,7 @@ The startup task and each later check independently run the certificate phase
 and then deploy available material. A deployment failure retains the certificate
 result and never requests forced renewal. Existing normal deployment comparison
 skips unchanged successful records. A temporary certificate or target failure is
-logged and the daemon continues at the next configured check.
+logged and retried independently according to the policy below.
 
 The effective schedule is the certificate's `cron`, falling back to
 `scheduler.cron` (default `0 0 * * *`). `timezone` selects the IANA location for
@@ -52,6 +52,75 @@ time. Missed ticks are not queued or replayed after downtime or a long task.
 Scheduled checks pass neither `--renew-force` nor an implicit `--renew-days`.
 Lego retains its ordinary renewal/ARI decisions.
 
+## Persistent retries
+
+The certificate and deployment phases each save one retry record, under the
+certificate lock, in `<data>/state/<name>/scheduler.json`. The records contain
+attempt count, result, classification, last attempt, finish time and optional
+next retry. Counts include the initial attempt. Success clears the pending due
+time; a subsequent ordinary check starts a fresh count. No attempt history or
+unbounded task queue is kept.
+
+```yaml
+scheduler:
+  retry:
+    enabled: true
+    initial_interval: 30s
+    max_interval: 1h
+    multiplier: 2
+    jitter: true
+    max_attempts: 0
+```
+
+These are the defaults. After attempt `n` fails, the base interval is
+`min(max_interval, initial_interval * multiplier^(n-1))`. With jitter, the actual
+delay is between half that interval and the full interval, never exceeding the
+cap. The chosen due time is saved and survives restart. Saturating calculations
+keep continuous backoff bounded. `max_attempts: 0` permits continuous retries;
+a positive limit ends that retry cycle, including across restarts. A later
+ordinary Cron check or explicit manual operation can start another cycle.
+`enabled: false` stops automatic retry waits; ordinary scheduled checks remain.
+
+Each certificate worker waits for the earlier of its next Cron occurrence and
+its applicable saved retry. It executes only due phases on a retry wake.
+A deployment retry calls `Deploy` directly and never calls `Once`, `Issue` or
+`Renew`. Cron and retry at the same instant share one execution. A manual
+operation uses the same certificate lock and saved result, so a manual success
+settles the pending retry. Waiting holds no business lock or slot. The worker
+count is bounded by configured certificates, each has only two saved phase
+records, and the existing shared concurrency limit bounds active operations.
+
+On restart, a matching pending record takes precedence over a fresh startup
+check; a saved future due time is respected even with `run_on_start: true`.
+Certificate retry identity hashes the relevant policy, resolved environment and
+Lego executable. Deployment identity hashes targets, command argv, Docker host,
+certificate policy and usable material fingerprint. Obsolete records remain
+visible as history but do not schedule work for a changed identity. Credentials
+and raw errors are not saved.
+
+An attempt is saved as `unknown`/`interrupted` before external work, then saved
+with its actual outcome. After an interrupted certificate attempt, usable native
+materials are recovered locally before considering issuance. Without those
+materials, the result remains a permanent failure requiring operator repair;
+restart does not infer success or blindly repeat an unknown ACME request.
+Likewise, certificate export failure retries recover already saved native
+materials before requesting another certificate.
+
+Known invalid native material, unsupported certificate/deployment schemas,
+corrupt deployment state, unavailable Lego executables and invalid Docker client
+configuration are permanent task failures. They have no automatic retry due
+time. Relevant configuration/material changes or an explicit manual operation
+after repair can resume work. Other opaque Lego process and Docker request
+failures use the configured backoff; CLI text is never parsed to guess permanent
+ACME failures.
+
+The Lego CLI boundary does not expose a reliable structured `Retry-After`.
+The pinned Moby client v0.6.3 error conversion retains status classification and
+message but does not expose the response's `Retry-After` header through these
+operation errors. These two current boundaries therefore use configured
+backoff; the Manager cannot promise ACME or Docker protocol retry deadlines it
+cannot reliably obtain.
+
 ## Ownership and shutdown
 
 One Manager shares a bounded concurrency pool across scheduled work and its
@@ -76,8 +145,12 @@ SIGTERM or SIGINT cancels intake and waits, cancels running Lego process trees,
 waits for workers to release locks and close Docker clients, then flushes logs
 before main exits successfully. Docker Exec cancellation still cannot prove a
 remote command has stopped; see `docs/deployment.md`. Configuration loading or
-validation failures exit 78; other startup failures exit nonzero. A recovered
-task panic releases its locks and does not poison later checks.
+validation failures and known permanent scheduler initialization/state failures
+exit 78. `manager.ErrPermanent` remains discoverable with `errors.Is` through the
+CLI's safe error wrapper; the printed operation error stays generic. This also
+lets the image's supervisor distinguish permanent failures from ordinary exit 1.
+Other startup failures exit nonzero. A recovered task panic releases its locks
+and does not poison later checks.
 
 ## Read-only status and saved results
 
@@ -85,8 +158,13 @@ task panic releases its locks and does not poison later checks.
 check. These describe the configured plan, not a process heartbeat or proof a
 daemon is running. JSON also includes `schedule.last`, when present, from
 `<data>/state/<name>/scheduler.json`: schema version 1, Cron, timezone, next check,
-last check and separate `certificate`/`deployment` success or failure results.
-This file contains no raw errors, private material or credentials.
+last check, separate `certificate`/`deployment` results, and additive
+`certificate_retry`/`deployment_retry` records. Results can also be `unknown` for
+an unattempted or interrupted phase. `schedule.next_retry` is the earliest
+currently applicable pending retry; `schedule.last` retains the actual saved
+records, even when disabled or obsolete. Text output shows phase attempts,
+classification and saved due times. This file contains no raw errors, private
+material or credentials.
 
 Status reads known deployment records without initializing Docker. Disabled
 Docker or absent targets yield `not_configured`; no saved records yield
@@ -99,8 +177,25 @@ state.
 
 Scheduler state is atomically written at mode 0600 under the certificate lock.
 A future schema is checked before current-version fields are decoded and is
-refused before startup tasks run. Saved missed ticks do not trigger catchup.
-Persistent retry/backoff and event/drift reconciliation remain tickets 08 and 09.
+refused before startup tasks run. Invalid retry records are also refused.
+Missing state starts with unknown outcomes; older schema 1 records without
+retry fields remain readable. Saved missed Cron ticks do not trigger catchup.
+Event/drift reconciliation is owned by ticket 09.
+
+## Troubleshooting retries
+
+Use `status --output json` to compare each phase's attempt count, classification,
+saved due time and the active `schedule.next_retry`. A successful certificate
+with failed deployment calls for repairing Docker/targets and retrying `deploy`,
+not requesting another certificate. An exhausted cycle needs an ordinary check
+or manual operation; restarting the daemon does not replenish its attempt limit.
+
+For a permanent failure, repair the named configuration or local state and use
+the appropriate one-shot operation once. Keep incompatible/corrupt files for
+diagnosis and restore a compatible known-good state; the Manager will not
+overwrite a future schema. For an interrupted ACME outcome without native
+materials, investigate the original issuance and restore valid materials before
+resuming. Do not delete state merely to bypass the safety check.
 
 ## Integration interfaces and Linux acceptance
 

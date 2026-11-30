@@ -21,10 +21,10 @@ func (manager *Manager) Daemon(ctx context.Context, name string, clock Clock) er
 		return err
 	}
 	if manager.configuration.Scheduler.Concurrency < 1 || manager.configuration.Scheduler.Timeout <= 0 {
-		return fmt.Errorf("invalid scheduler limits")
+		return permanent(fmt.Errorf("invalid scheduler limits"))
 	}
 	for _, plan := range plans {
-		if err := manager.saveSchedule(ctx, plan, nil); err != nil {
+		if err := manager.saveSchedule(ctx, plan); err != nil {
 			if ctx.Err() != nil {
 				return nil
 			}
@@ -32,6 +32,7 @@ func (manager *Manager) Daemon(ctx context.Context, name string, clock Clock) er
 		}
 	}
 	var workers sync.WaitGroup
+	failures := make(chan error, len(plans))
 	for _, policy := range manager.configuration.Certificates {
 		if name != "" && policy.Name != name {
 			continue
@@ -42,35 +43,54 @@ func (manager *Manager) Daemon(ctx context.Context, name string, clock Clock) er
 		workers.Add(1)
 		go func() {
 			defer workers.Done()
-			manager.certificateLoop(ctx, policy, clock)
+			if err := manager.certificateLoop(ctx, policy, clock); err != nil {
+				failures <- err
+			}
 		}()
 	}
 	manager.logger.Info("daemon started", zap.Int("certificates", len(plans)))
 	workers.Wait()
 	manager.logger.Info("daemon stopped")
-	return nil
+	close(failures)
+	var result error
+	for err := range failures {
+		result = errors.Join(result, err)
+	}
+	return result
 }
 
-func (manager *Manager) certificateLoop(ctx context.Context, policy config.Certificate, clock Clock) {
-	result := manager.daemonTask(ctx, policy.Name, manager.configuration.Scheduler.RunOnStart)
+func (manager *Manager) certificateLoop(ctx context.Context, policy config.Certificate, clock Clock) error {
+	run := daemonRun{clock: clock, trigger: clock.Now(), startup: true}
+	manager.daemonTask(context.WithValue(ctx, daemonRunKey{}, run), policy.Name, manager.configuration.Scheduler.RunOnStart)
 	for ctx.Err() == nil {
 		plans, err := manager.Plan(policy.Name, clock.Now())
 		if err != nil {
 			manager.logger.Error("schedule failed", zap.String("certificate", policy.Name))
-			return
+			return err
 		}
 		plan := plans[0]
-		if err := manager.saveSchedule(ctx, plan, &result); err != nil {
+		if err := manager.saveSchedule(ctx, plan); err != nil {
 			if ctx.Err() != nil {
-				return
+				return nil
 			}
 			manager.logger.Error("save schedule failed", zap.String("certificate", policy.Name))
+			return err
 		}
-		if err := clock.WaitUntil(ctx, plan.NextCheck); err != nil || ctx.Err() != nil {
-			return
+		next, err := manager.nextRetry(ctx, policy, clock, plan.NextCheck)
+		if err != nil {
+			manager.logger.Error("read retry schedule failed", zap.String("certificate", policy.Name))
+			return err
 		}
-		result = manager.daemonTask(ctx, policy.Name, true)
+		if err := clock.WaitUntil(ctx, next); err != nil || ctx.Err() != nil {
+			return nil
+		}
+		if clock.Now().Before(next) {
+			continue
+		}
+		run = daemonRun{clock: clock, trigger: next, retryOnly: clock.Now().Before(plan.NextCheck)}
+		manager.daemonTask(context.WithValue(ctx, daemonRunKey{}, run), policy.Name, true)
 	}
+	return nil
 }
 
 type taskResult struct {
@@ -82,7 +102,7 @@ type taskResult struct {
 func (manager *Manager) daemonTask(ctx context.Context, name string, checkRenewal bool) (result taskResult) {
 	ctx, cancel := context.WithTimeout(ctx, manager.configuration.Scheduler.Timeout)
 	defer cancel()
-	result.checked = time.Now()
+	result.checked = operationNow(ctx)
 	result.deployment = fmt.Errorf("deployment not attempted")
 	phase := "certificate"
 	defer func() {
@@ -100,15 +120,21 @@ func (manager *Manager) daemonTask(ctx context.Context, name string, checkRenewa
 		result.certificate = ctx.Err()
 		return result
 	}
-	if checkRenewal {
+	certificatePhase, deploymentPhase, err := manager.taskPhases(ctx, name)
+	if err != nil {
+		result.certificate = err
+		return result
+	}
+	result.deployment = nil
+	if certificatePhase && checkRenewal {
 		result.certificate = manager.Once(ctx, name)
-	} else {
+	} else if certificatePhase {
 		result.certificate = manager.Issue(ctx, name)
 	}
 	phase = "deployment"
-	if ctx.Err() == nil {
+	if deploymentPhase && ctx.Err() == nil {
 		result.deployment = manager.Deploy(ctx, name, false)
-	} else {
+	} else if deploymentPhase {
 		result.deployment = ctx.Err()
 	}
 	if err := errors.Join(result.certificate, result.deployment); err != nil {
