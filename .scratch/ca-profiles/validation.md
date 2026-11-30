@@ -41,6 +41,13 @@
 - 恢复在隔离工作目录进行，原密钥文件字节不变；账户 JSON 的真实字段缺口已有独立字面量回归关闭。本机官方 CLI 实验与产品 fixture 的证据分别记录，不能互相替代。
 - 默认全量组合 race、双证书 EAB 组合及 05／06 的交互仍待 07。Windows 硬杀清理用例通过；Linux 父进程硬死后的后代清理未验证，对应子用例在非 Windows 明确跳过，交叉编译不能证明这项运行行为。
 
+### 05：身份切换、暂停部署与非敏感重试
+
+- 已快进合入 `8c68c88d8888fc38ccba3c3362ea48499a31eea2`，集成／源树均为 `01aacfb01c9923d9fa7df560a6416ba706550937`。独立 merger 的前后资格检查、干净状态、祖先关系及格式／差异检查通过；01–06 已 resolved，07 负责最终组合与文档，整体规格仍 claimed。
+- [05 的 Answer](issues/05-ca-switch-deployment.md#answer) 的独立产品 `c488b870c3abfc14610333910fe655ed795c4eb1` 全量普通测试通过（Manager 84.136s、CLI 61.463s），CA 定向 race 通过（54.285s），日志 race 通过（3.245s）。合并 06 的产品 `bbe5c93cbc18502ebcbb024f50f0c2d3a36364bd` 另有组合定向普通测试（21.587s）、race（74.271s）、vet 及三架构 Manager／Manager 测试／镜像 fixture 交叉编译通过；不能将前一版本的全量结果算作组合全量。
+- merger 在精确集成树上重跑 `TestCASwitchCLIFailureCannotPublishThroughDeployment` 与 `TestPolicyOwnershipCLIConflicts`，通过（2.577s）。最终产品源码与组合验证提交相同，交接仅改文档；各 Git 整树不同，不声称整树验证相等。
+- 公开回归曾复现失败切换借 CLI 后续 Deploy 悄悄发布新材料，以及 DNS 凭据轮换清除保存重试；对应修复均已 RED→GREEN。身份不匹配／来源未知在普通和 force 部署前拒绝、匹配证书不依赖账户健康、状态及暂停原因日志已有行为证据。双证书 EAB、独立镜像 fixture 的实际账户复用及默认全量组合 race 仍待 07。
+
 ### 06：不可变配置与活动身份所有权
 
 - 已快进合入 `de970ba53c72a48d6e4021b1898bd8e8c88fc2f3`，集成／源树均为 `1729a1706eeaa59f5902b435002fd95aef9aebe5`。独立 merger 核对前后资格、干净状态、祖先关系和树相等；01–04／06 resolved，05／07 及整体收尾仍未完成。
