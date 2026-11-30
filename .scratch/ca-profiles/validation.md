@@ -91,3 +91,11 @@
 - 真实 CLI／Manager 子进程组合覆盖 EAB 值、文件、混合和反向混合四种来源下的双证书共享账户、凭据轮换、原账户恢复、原叶密钥保持；补齐新身份旧重试失效、活动 daemon 下冲突命令／第二 daemon 的退出 78 和只读放行、账户故障下匹配快照部署及切换后的 force 拒绝。复用既有 fixture／HTTP adapter，没有新 Mock 框架。
 - 全量普通测试通过（Manager 107.163s），vet、格式／差异检查、原生 Manager 构建通过；CGO 关闭时 linux/amd64、linux/arm64、linux/arm/v7 的 Manager、独立 fixture 和 Manager 测试程序全部交叉编译成功。合并后另跑公开入口定向回归通过（Manager 10.431s）。
 - 默认配置全量 `go test -race -count=1 -timeout=600s ./...` 通过，退出 0（Manager 517.142s、CLI 64.019s）；使用指定 llvm-mingw CC、CGO_ENABLED=1、未设置 GORACE，没有调整退出等待。没有运行 Docker、WSL、Linux 产物或真实 CA；官方 CLI 的独立 HTTPS 探测继续归属前述原票，不作为本票组合成功的替代证据。最终独立 Standards／Spec 评审由 parent 另行完成，07 和整体规格保持 claimed。
+
+## 最终独立评审与修复：完整 race 尚未通过
+
+同一冻结点 `ec7fe5552ee4a32ae690e6e39fb72d41cf2fcd10` 的独立 Standards／Spec 报告分别保存在[最终评审](final-review.md)。Standards 无实质发现；Spec 两项 P2 已由同一名全新实现代理修复，公开回归分别实际 RED→GREEN，既有使用记录与已启动子进程的保守保护仍有独立控制用例。
+
+产品提交 `f08774c27177befc15f3ed51178cb0d54d4088ce` 与合并归档文档后的 `a830c7beae41122809b491d06df74c9d8aafe759` 具有相同产品／测试内容。后者全量普通通过（Manager 104.670s、CLI 61.754s），vet、定向账户 race（102.543s）、Windows 原生构建及 linux/amd64、linux/arm64、linux/arm/v7 的 Manager／Manager 测试程序交叉编译通过。交付 `965e7fcab7cf2c4df948aa2b165a13646c1b550c` 仅再新增修复证据 Markdown；新合并代理检查内容适用性后合入，集成根的 P2 与保护用例另行通过（4.703s）。完整命令见[修复记录](review-fixes.md)。
+
+同一修复版本的默认全量 `go test -race -count=1 -timeout=900s ./...` 实际失败，Manager 533.238s，唯一报告为 `reconcile_test.go:71: deployment did not converge`。定向 race 在修复分支及未改动的冻结评审点 `ec7fe555` 均复现；没有数据竞争诊断，也没有跳过用例、延长其十秒等待或修改协调产品逻辑。现有证据只证明此失败先于两项账户修复，原因仍在诊断，不能将最终完整 race 标为通过。Linux、真实 CA、镜像及 s6 项目继续未执行，07／整体规格继续 claimed。
