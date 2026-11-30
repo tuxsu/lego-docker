@@ -1,7 +1,7 @@
 # Lego Manager — Docker 自动化证书管理
 
 Type: spec
-Status: ready-for-agent
+Status: claimed
 Updated: 2026-11-30
 
 ## Problem Statement

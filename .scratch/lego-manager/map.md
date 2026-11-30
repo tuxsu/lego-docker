@@ -2,13 +2,17 @@
 
 ## Notes
 
-- 当前阶段：用户显式调用 to-spec，已将访谈结果合成为 `spec.md` 并发布到本地 tracker，Status 为 ready-for-agent；本轮不启动业务实现。
+- 当前阶段：用户已批准票据图并显式调用 implement-spec，正在 `integration/lego-manager` 实施；每张票据在独立 worktree 构建和验证，按依赖合入，最终本地关闭，不创建远程 PR。
 - 2026-11-30 初次检查时只有代理说明和既有 Docker SDK 研究记录，未见 Go 实现、go.mod 或测试代码。
 - 本次规格生成时已出现 `internal/docker` Adapter 与测试制品，以及 `.scratch/lego-manager/issues/02-docker-sdk.md`；本轮未修改这些制品。票据记录的仓库外 fixture 验证不能代表完整项目通过，后续接入真实模块和日志后需重新验证。
 - 图项目：E-lego-docker，Tier 2，初始 generation 为 2026-11-30T06:34:20Z。目录与已读文档核对无已记录缺口；`.git` 明确排除。
 - 本次复核图 generation 为 2026-11-30T06:53:03Z；现有配置文档、规格、ADR、研究票据及抽查测试路径覆盖无已记录缺口。读取了 Docker mockClient、Label/StartedAt 和 argv/非零退出码测试的实际源码，未执行测试。
 
 ## Decisions-so-far
+
+- 实施基线为 `099da2c`，保留既有规格及 Docker 制品；实现分支为 `integration/lego-manager`，未触发任何远程发布。
+- 共享存储原语已加入：可取消的跨进程锁、保留锁文件、0600 原子 JSON、同目录临时写入及 Linux 目录 fsync。Windows 已验证锁竞争、进程异常退出释锁和写入失败保留旧状态；并发读取下的原子 rename 与目录 fsync 属于待 Linux 验证的生产契约。
+- 固定 Lego v5 源码补查确认参数必须放在 run 后；资源 JSON 决定初始化分支，Key Type 变化不会自动绕过续期时间。详见 `research/lego.md`，后续签发/恢复模块据此实现。
 
 - 核心定位为 Lego CLI 的 Docker Certificate Orchestrator；不引入 Lego 签发库、不重新实现 ACME。
 - 签发、部署协调、Docker 事件分离；事件和部署失败不能触发新签发。

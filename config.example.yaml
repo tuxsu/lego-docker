@@ -1,0 +1,124 @@
+version: 1
+timezone: Asia/Tokyo
+
+logging:
+  level: info
+  format: console
+  color: auto
+  time_format: RFC3339
+  level_case: lower
+  caller: false
+  name: true
+  stacktrace: error
+  command_output: false
+  max_line_bytes: 4096
+
+scheduler:
+  cron: "23 3 * * *"
+  run_on_start: true
+  timeout: 30m
+  concurrency: 1
+  retry:
+    enabled: true
+    initial_interval: 5m
+    max_interval: 1h
+    multiplier: 2
+    max_attempts: 0
+    jitter: true
+
+storage:
+  path: /data
+
+lego:
+  binary: /usr/bin/lego
+
+docker:
+  enabled: true
+  host: unix:///var/run/docker.sock
+  watch_events: true
+  reconcile_interval: 5m
+  api_timeout: 30s
+  exec_timeout: 60s
+  reconnect_interval: 5s
+
+defaults:
+  email: admin@example.com
+  server: https://acme-v02.api.letsencrypt.org/directory
+  dns: cloudflare
+  key_type: EC256
+  renew_days: 0
+
+certificates:
+  - name: example-com
+    domains:
+      - example.com
+      - "*.example.com"
+    cron: "15 2 * * *"
+    env:
+      CLOUDFLARE_DNS_API_TOKEN: "${CF_TOKEN_COM}"
+    deploy:
+      - name: nginx
+        labels:
+          lego.deploy: nginx
+        files:
+          fullchain:
+            path: /etc/nginx/ssl/fullchain.pem
+            mode: "0644"
+            uid: 0
+            gid: 0
+          key:
+            path: /etc/nginx/ssl/privkey.pem
+            mode: "0600"
+            uid: 0
+            gid: 0
+        commands:
+          - ["nginx", "-t"]
+          - ["nginx", "-s", "reload"]
+
+      - name: haproxy
+        labels:
+          lego.deploy: haproxy
+        files:
+          pem:
+            path: /etc/haproxy/certs/example.pem
+            mode: "0600"
+        commands:
+          - ["/usr/local/bin/reload.sh"]
+
+      - name: custom-app
+        labels:
+          lego.deploy: app
+          lego.domain: example.com
+        files:
+          fullchain:
+            path: /app/ssl/cert.pem
+            mode: "0644"
+          key:
+            path: /app/ssl/key.pem
+            mode: "0640"
+            uid: 1000
+            gid: 1000
+        exec_user: "1000:1000"
+        commands:
+          - ["/app/reload.sh"]
+
+  - name: example-net
+    domains:
+      - example.net
+      - "*.example.net"
+    cron: "45 4 * * *"
+    dns: cloudflare
+    env:
+      CLOUDFLARE_DNS_API_TOKEN: "${CF_TOKEN_NET}"
+    deploy:
+      - name: nginx-net
+        labels:
+          lego.deploy: nginx-net
+        files:
+          fullchain:
+            path: /etc/nginx/ssl/example.net.crt
+          key:
+            path: /etc/nginx/ssl/example.net.key
+        commands:
+          - ["nginx", "-t"]
+          - ["nginx", "-s", "reload"]
