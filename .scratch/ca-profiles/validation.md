@@ -41,6 +41,13 @@
 - 恢复在隔离工作目录进行，原密钥文件字节不变；账户 JSON 的真实字段缺口已有独立字面量回归关闭。本机官方 CLI 实验与产品 fixture 的证据分别记录，不能互相替代。
 - 默认全量组合 race、双证书 EAB 组合及 05／06 的交互仍待 07。Windows 硬杀清理用例通过；Linux 父进程硬死后的后代清理未验证，对应子用例在非 Windows 明确跳过，交叉编译不能证明这项运行行为。
 
+### 06：不可变配置与活动身份所有权
+
+- 已快进合入 `de970ba53c72a48d6e4021b1898bd8e8c88fc2f3`，集成／源树均为 `1729a1706eeaa59f5902b435002fd95aef9aebe5`。独立 merger 核对前后资格、干净状态、祖先关系和树相等；01–04／06 resolved，05／07 及整体收尾仍未完成。
+- [06 的 Answer](issues/06-active-config-conflicts.md#answer) 记录公开 CLI 的冲突退出码 78、只读与同身份放行、零 Docker HTTP 访问、手动任务覆盖、多个真实所有者及硬杀最后一个所有者后的接管。配置复制保留私有身份与 EAB，账户／容器锁仍位于策略所有权之后；不以 PID、TTL 或残留文件推断存活。
+- worker 全量普通测试通过（Manager 81.610s）；最后收紧取消断言后另执行相关普通回归，通过。两组定向 race 分别通过（63.375s、31.892s）；vet、三架构 Manager 交叉编译通过。最终源码与 `b9c6855de341ae20f0c2d556dc985176376d7f3a` 相同，后续合并及交接仅改文档。
+- merger 在精确集成树上另跑 CLI 冲突、配置复制及 Manager 启动快照的相关普通回归，格式／差异检查通过。上述 Windows OS 锁证据不代表 Linux 运行通过；默认全量 race、05 的切换行为与最终组合仍由 07 验证。
+
 ## 官方 CLI 的本地失败实验
 
 2026-11-30 执行 `go run E:/lego-cli-verification/account-layout-probe/main.go`，使用已校验的官方 Windows Lego 5.8.2；源程序及合成材料仅在仓库外。最终自检通过：本地 HTTPS fixture 返回 503，10 秒后取消官方进程，观察 4 次 Directory 请求、零其他请求路径，两个原生文件的实际位置与固定版本源码一致。二进制本身返回 1，且 `deadline_reached=true`；这不是业务命令成功。
