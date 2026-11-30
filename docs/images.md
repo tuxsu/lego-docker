@@ -4,21 +4,21 @@ The binary and image default to one `once` operation and return its status. Comp
 
 The entrypoint supplies immutable `user` and `user2` runtime bundles via `S6_RUNTIME_BUNDLEDIR` for s6-overlay 3.2.3.2. There is no legacy `/etc/s6-overlay/s6-rc.d/user` directory. Once runs Manager as foreground s6 CMD. Daemon starts the `lego-manager` longrun and passes no CMD to `/init`. Each daemon argument is single-quoted into a root-owned mode-0600 file inside mode-0700 `/run/lego-manager`; a trailing sentinel preserves trailing newlines during quoting. The service sources only this generated file. Raw user arguments are never evaluated as shell source.
 
-The finish script writes clean status 0 or permanent configuration status 78 to s6's container exit-code file, requests shutdown, and returns 125 to prevent supervised restart. Other process failures restart under s6. Compose uses `restart: "no"` so a configuration error cannot trigger an independent engine restart loop. Decide any host-level restart policy with this exit-78 contract in mind.
+The finish script writes clean status 0 or permanent configuration status 78 to s6's container exit-code file, requests shutdown, and returns 125 to prevent supervised restart. Other process failures restart under s6. The canonical Compose service is `lego-manager`. Compose uses `restart: "no"` so a configuration error cannot trigger an independent engine restart loop. This deliberately changes the original `unless-stopped` example: Docker cannot distinguish permanent exit 78 under that policy. The service therefore does not automatically resume after an Engine or host restart; an operator must start it again. Decide any host-level restart policy with this exit-78 contract in mind.
 
 `STOPSIGNAL` is SIGTERM. Once sets `S6_CMD_RECEIVE_SIGNALS=1`: s6 forwards TERM and INT to foreground Manager and returns Manager's result. Daemon uses s6 shutdown: TERM or INT to PID 1 brings the service down with SIGTERM. The intended shared budget is Manager cleanup 30 seconds, longrun `timeout-kill` 35000 milliseconds, `timeout-finish` 5000 milliseconds, final s6 process sweep 3000 milliseconds, and Compose stop grace 45 seconds. The Manager deadline is supplied by ticket 10's CLI lifecycle work; Linux timing acceptance remains required. `S6_SERVICES_GRACETIME` only applies to legacy services, so it is not used as this longrun's deadline.
 
 s6 CMD signal forwarding does **not** include SIGHUP. For the supervised daemon, atomically replace the configuration file in its mounted parent directory, then run:
 
 ```sh
-docker compose exec manager /usr/local/bin/manager-log-reload
+docker compose exec lego-manager /usr/local/bin/manager-log-reload
 ```
 
 This executes `s6-svc -h /run/service/lego-manager`, which sends HUP to the actual supervised Manager. Ticket 10 supplies the Go log-level reload behavior. Sending HUP to PID 1 is not a substitute. The Linux acceptance checks fixture HUP delivery and actual Manager log-level reload after atomic configuration replacement, with the supervised PID unchanged in both cases.
 
 ## Mounts and local configuration
 
-Copy `.env.example` to `.env`, put the required provider token there, and copy `config.container.example.yaml` to `config/config.yaml`. The template uses the ACME staging directory, disables Docker integration, and disables startup issuance. Change the placeholder domain/email and explicitly configure production only when ready. No configuration or credentials are baked into the image. `.dockerignore` whitelists build sources and excludes real config, data, `.env`, private keys, and scratch work.
+Copy `.env.example` to `.env`, put the required provider token there, and copy `config.container.example.yaml` to `config/config.yaml`. The template uses the ACME staging directory, disables Docker integration, and disables startup checks of existing certificates with `scheduler.run_on_start: false`. A missing certificate still initializes when daemon starts, including the template's example certificate on a fresh data directory. Change the placeholder domain/email and explicitly configure production only when ready. No configuration or credentials are baked into the image. `.dockerignore` whitelists build sources and excludes real config, data, `.env`, private keys, and scratch work.
 
 Compose mounts the parent `./config` directory read-only at `/config` and persists `./data` at `/data`. A single-file bind mount can retain an old inode after an atomic rename; mount the directory instead. `/data` holds Lego account/native material, certificate snapshots, scheduler state, and lock files and must survive container replacement. It contains private keys; restrict its host access and back it up securely.
 

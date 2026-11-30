@@ -76,7 +76,7 @@ func TestComposeSelectsDaemonWithWritableRuntimeAndBoundedStop(t *testing.T) {
 	if err := yaml.Unmarshal([]byte(repositoryFile(t, "compose.yaml")), &compose); err != nil {
 		t.Fatal(err)
 	}
-	service := compose.Services["manager"]
+	service := compose.Services["lego-manager"]
 	if strings.Join(service.Command, ",") != "daemon" || !service.ReadOnly || service.StopGracePeriod != "45s" || service.Restart != "no" {
 		t.Fatal("Compose must explicitly select daemon with a read-only root and 45s grace")
 	}

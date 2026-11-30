@@ -1,5 +1,5 @@
 services:
-  manager:
+  lego-manager:
     image: ${MANAGER_IMAGE:-lego-manager:local}
     build:
       context: .
