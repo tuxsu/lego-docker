@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"lego-manager/internal/cli"
+	"lego-manager/internal/manager"
 )
 
 const source = `
@@ -112,5 +114,42 @@ func TestPermanentConfigurationFailureExits78(test *testing.T) {
 		if code != 78 || stderr.Len() == 0 {
 			test.Fatalf("%s: exit=%d diagnostics=%q", operation, code, stderr.String())
 		}
+	}
+}
+
+func TestPermanentSchedulerFailurePreservesSafeClassification(test *testing.T) {
+	test.Setenv("CLI_TEST_TOKEN", "cli-secret-must-not-appear")
+	for _, content := range []string{`{"schema_version":99,"last_check":{"future":true}}`, `{"schema_version":1,`, `{"schema_version":1,"certificate_retry":{"attempts":0}}`} {
+		test.Run(content, func(test *testing.T) {
+			directory := test.TempDir()
+			filename := filepath.Join(directory, "config.yaml")
+			if err := os.WriteFile(filename, []byte(source), 0600); err != nil {
+				test.Fatal(err)
+			}
+			path := filepath.Join(directory, "state", "example", "scheduler.json")
+			if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+				test.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+				test.Fatal(err)
+			}
+			arguments := []string{"daemon", "--config", filename, "--data-dir", directory, "--no-deploy"}
+			var stdout, stderr bytes.Buffer
+			command := cli.NewCommand()
+			command.SetArgs(arguments)
+			command.SetOut(&stdout)
+			command.SetErr(&stderr)
+			err := command.ExecuteContext(context.Background())
+			if !errors.Is(err, manager.ErrPermanent) || err.Error() != "daemon failed" {
+				test.Fatalf("safe error lost classification: %v", err)
+			}
+			if code := cli.Execute(context.Background(), arguments, &stdout, &stderr); code != 78 {
+				test.Fatalf("permanent startup failure: exit=%d stderr=%s", code, stderr.String())
+			}
+			data, _ := os.ReadFile(path)
+			if string(data) != content || strings.Contains(stdout.String()+stderr.String(), "cli-secret-must-not-appear") {
+				test.Fatal("startup changed state or exposed credentials")
+			}
+		})
 	}
 }

@@ -44,16 +44,36 @@ func statusCommand() *cobra.Command {
 					if status.NotAfter != nil {
 						notAfter = status.NotAfter.Format(time.RFC3339)
 					}
-					nextCheck := "unknown"
+					nextCheck, nextRetry := "unknown", "none"
 					if status.Schedule.NextCheck != nil {
 						nextCheck = status.Schedule.NextCheck.Format(time.RFC3339)
 					}
+					if status.Schedule.NextRetry != nil {
+						nextRetry = status.Schedule.NextRetry.Format(time.RFC3339Nano)
+					}
 					_, err := fmt.Fprintf(command.OutOrStdout(),
-						"%s: %s\n  domains: %s\n  server: %s\n  key_type: %s\n  not_before: %s\n  not_after: %s\n  fingerprint: %s\n  matches_configuration: %t\n  deployment: %s\n  schedule: %s (cron: %s, timezone: %s, next_check: %s)\n",
+						"%s: %s\n  domains: %s\n  server: %s\n  key_type: %s\n  not_before: %s\n  not_after: %s\n  fingerprint: %s\n  matches_configuration: %t\n  deployment: %s\n  schedule: %s (cron: %s, timezone: %s, next_check: %s, next_retry: %s)\n",
 						status.Name, status.State, strings.Join(status.Domains, ", "), status.Server, status.KeyType,
 						notBefore, notAfter, status.Fingerprint, status.MatchesConfiguration,
-						status.Deployment.State, status.Schedule.State, status.Schedule.Cron, status.Schedule.Timezone, nextCheck)
+						status.Deployment.State, status.Schedule.State, status.Schedule.Cron, status.Schedule.Timezone, nextCheck, nextRetry)
 					outputError = errors.Join(outputError, err)
+					if status.Schedule.Last != nil {
+						for _, phase := range []struct {
+							name  string
+							retry *manager.RetryState
+						}{{"certificate", status.Schedule.Last.CertificateRetry}, {"deployment", status.Schedule.Last.DeploymentRetry}} {
+							if phase.retry == nil {
+								continue
+							}
+							savedNext := "none"
+							if phase.retry.NextRetry != nil {
+								savedNext = phase.retry.NextRetry.Format(time.RFC3339Nano)
+							}
+							_, err := fmt.Fprintf(command.OutOrStdout(), "  %s_retry: attempts=%d result=%s classification=%s saved_next_retry=%s\n",
+								phase.name, phase.retry.Attempts, phase.retry.Result, phase.retry.Classification, savedNext)
+							outputError = errors.Join(outputError, err)
+						}
+					}
 				}
 			}
 			if operationError != nil {

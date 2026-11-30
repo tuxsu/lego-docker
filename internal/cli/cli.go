@@ -183,7 +183,7 @@ func execute(ctx context.Context, arguments []string, stdout, stderr io.Writer) 
 			message = reported.Error()
 		}
 		_, _ = fmt.Fprintln(stderr, "error:", message)
-		if permanent != nil {
+		if permanent != nil || errors.Is(err, manager.ErrPermanent) {
 			return 78
 		}
 		return 1

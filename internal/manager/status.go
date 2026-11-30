@@ -35,6 +35,7 @@ type CertificateStatus struct {
 		Cron      string          `json:"cron,omitempty"`
 		Timezone  string          `json:"timezone,omitempty"`
 		NextCheck *time.Time      `json:"next_check,omitempty"`
+		NextRetry *time.Time      `json:"next_retry,omitempty"`
 		Last      *SchedulerState `json:"last,omitempty"`
 	} `json:"schedule"`
 }
@@ -79,7 +80,7 @@ func (manager *Manager) statusOne(ctx context.Context, policy config.Certificate
 	}
 	defer func() { result = errors.Join(result, planError, release()) }()
 	stateDirectory := filepath.Join(manager.configuration.Storage.Path, "state", policy.Name)
-	if err := manager.inspectSchedule(stateDirectory, &status); err != nil {
+	if err := manager.inspectSchedule(stateDirectory, policy, &status); err != nil {
 		result = errors.Join(result, err)
 	}
 	if err := manager.inspectDeployments(stateDirectory, &status); err != nil {
@@ -115,7 +116,7 @@ func (manager *Manager) statusOne(ctx context.Context, policy config.Certificate
 	return status, result
 }
 
-func (manager *Manager) inspectSchedule(directory string, status *CertificateStatus) error {
+func (manager *Manager) inspectSchedule(directory string, policy config.Certificate, status *CertificateStatus) error {
 	path := filepath.Join(directory, "scheduler.json")
 	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -126,6 +127,16 @@ func (manager *Manager) inspectSchedule(directory string, status *CertificateSta
 		return err
 	}
 	status.Schedule.Last = &state
+	for phase, retry := range map[string]*RetryState{"certificate": state.CertificateRetry, "deployment": state.DeploymentRetry} {
+		if !manager.retryPending(retry) ||
+			retry.Key != manager.retryKey(policy, phase) ||
+			phase == "deployment" && (!manager.configuration.Docker.Enabled || len(policy.Deploy) == 0) {
+			continue
+		}
+		if status.Schedule.NextRetry == nil || retry.NextRetry.Before(*status.Schedule.NextRetry) {
+			status.Schedule.NextRetry = retry.NextRetry
+		}
+	}
 	return nil
 }
 

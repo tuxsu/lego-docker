@@ -85,10 +85,11 @@ and fully drained. Each stream uses incremental known-value matching **before**
 line truncation. Complete known values can span writes, lines, the configured
 line boundary, or the stream budget. A PEM BEGIN block is withheld until its
 matching END header, including fragmented headers and unclosed blocks. A
-mismatched END does not expose the remaining body. For safety, the stream
+mismatched END does not expose the remaining body.
 The same conservative parser protects Core messages/fields and stream adapters,
-including mismatched END markers; it also suppresses public PEM blocks. Malformed/overlong PEM headers
-(more than 128 header bytes) suppress the rest of that stream.
+including mismatched END markers; it also suppresses public PEM blocks.
+Malformed/overlong PEM headers (more than 128 header bytes) suppress the rest
+of that stream.
 
 Each stream has a 64 KiB sanitized payload budget, charging at least 256 bytes
 per record to bound short-line overhead, plus `max_line_bytes` per line

@@ -62,13 +62,25 @@ func (manager *Manager) issueOne(ctx context.Context, policy config.Certificate,
 	if checkRenewal {
 		operation = "once"
 	}
-	ctx, logger, finish := logging.Task(ctx, manager.logger, operation, policy.Name)
+	ctx, _, finish := logging.Task(ctx, manager.logger, operation, policy.Name)
 	defer finish(&result)
-	ctx, release, err := manager.lockCertificate(ctx, policy.Name)
-	if err != nil {
-		return err
-	}
-	defer func() { result = errors.Join(result, release()) }()
+	return manager.operation(ctx, policy, "certificate", checkRenewal, func(ctx context.Context, previous *RetryState) error {
+		if previous != nil {
+			material := manager.nativeFingerprint(policy)
+			if material != "" && (material != previous.Material || previous.Result == "unknown") {
+				checkRenewal = false
+			} else if material == "" && previous.Result == "unknown" {
+				return permanent(fmt.Errorf("previous certificate attempt outcome is unknown; restore native materials before retry"))
+			} else if _, daemon := ctx.Value(daemonRunKey{}).(daemonRun); daemon {
+				checkRenewal = previous.CheckRenewal
+			}
+		}
+		return manager.issueLocked(ctx, policy, checkRenewal)
+	})
+}
+
+func (manager *Manager) issueLocked(ctx context.Context, policy config.Certificate, checkRenewal bool) error {
+	logger := logging.FromContext(ctx, manager.logger)
 	directory := filepath.Join(lego.NativePath(manager.configuration.Storage.Path, policy), "certificates")
 	store := certificate.NewStore(manager.configuration.Storage.Path, policy)
 	_, recoveryError := store.Recover(directory, time.Now())
@@ -80,7 +92,7 @@ func (manager *Manager) issueOne(ctx context.Context, policy config.Certificate,
 		return nil
 	}
 	if errors.Is(recoveryError, certificate.ErrSchema) {
-		return recoveryError
+		return permanent(recoveryError)
 	}
 	_, nativeError := certificate.ReadNative(directory, policy, time.Now())
 	if nativeError == nil {
@@ -89,18 +101,18 @@ func (manager *Manager) issueOne(ctx context.Context, policy config.Certificate,
 	if errors.Is(nativeError, os.ErrNotExist) {
 		for _, suffix := range []string{".crt", ".key", ".issuer.crt", ".json"} {
 			if _, err := os.Lstat(filepath.Join(directory, policy.Name+suffix)); !errors.Is(err, os.ErrNotExist) {
-				return fmt.Errorf("native materials are incomplete; refusing automatic issuance")
+				return permanent(fmt.Errorf("native materials are incomplete; refusing automatic issuance"))
 			}
 		}
 	}
 	if nativeError != nil && !errors.Is(nativeError, os.ErrNotExist) && !errors.Is(nativeError, certificate.ErrPolicy) {
-		return fmt.Errorf("native materials are invalid; recover before issuance: %w", nativeError)
+		return permanent(fmt.Errorf("native materials are invalid; recover before issuance: %w", nativeError))
 	}
 	resource := filepath.Join(directory, policy.Name+".json")
 	if _, err := os.Lstat(resource); err == nil {
 		var metadata map[string]any
 		if err := storage.ReadJSON(resource, &metadata); err != nil {
-			return fmt.Errorf("native resource is invalid; refusing automatic issuance: %w", err)
+			return permanent(fmt.Errorf("native resource is invalid; refusing automatic issuance: %w", err))
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err

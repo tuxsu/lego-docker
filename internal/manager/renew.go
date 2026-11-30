@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"time"
 
@@ -40,12 +41,9 @@ func (manager *Manager) Renew(ctx context.Context, name string, force bool) erro
 func (manager *Manager) renewOne(ctx context.Context, policy config.Certificate, force bool) (result error) {
 	ctx, _, finish := logging.Task(ctx, manager.logger, "renew", policy.Name)
 	defer finish(&result)
-	ctx, release, err := manager.lockCertificate(ctx, policy.Name)
-	if err != nil {
-		return err
-	}
-	defer func() { result = errors.Join(result, release()) }()
-	return manager.renewLocked(ctx, policy, force)
+	return manager.operation(ctx, policy, "certificate", true, func(ctx context.Context, _ *RetryState) error {
+		return manager.renewLocked(ctx, policy, force)
+	})
 }
 
 func (manager *Manager) renewLocked(ctx context.Context, policy config.Certificate, force bool) error {
@@ -53,6 +51,9 @@ func (manager *Manager) renewLocked(ctx context.Context, policy config.Certifica
 	store := certificate.NewStore(manager.configuration.Storage.Path, policy)
 	existing, err := store.Inspect(directory, time.Now())
 	if err != nil {
+		if errors.Is(err, certificate.ErrSchema) {
+			return permanent(err)
+		}
 		return fmt.Errorf("renew requires existing validated materials: %w", err)
 	}
 	if existing.Server != policy.Server {
@@ -60,7 +61,7 @@ func (manager *Manager) renewLocked(ctx context.Context, policy config.Certifica
 	}
 	_, recoveryError := store.Recover(directory, time.Now())
 	if errors.Is(recoveryError, certificate.ErrSchema) {
-		return recoveryError
+		return permanent(recoveryError)
 	}
 	if recoveryError != nil {
 		if _, err := certificate.ReadNative(directory, policy, time.Now()); err == nil {
@@ -86,6 +87,9 @@ func (manager *Manager) renewLocked(ctx context.Context, policy config.Certifica
 }
 
 func (manager *Manager) runAndPublish(ctx context.Context, policy config.Certificate, force bool, previousFingerprint string) error {
+	if _, err := exec.LookPath(manager.configuration.Lego.Binary); err != nil {
+		return permanent(fmt.Errorf("Lego executable unavailable: %w", err))
+	}
 	operation := "renew"
 	if previousFingerprint == "" {
 		operation = "issue"
