@@ -19,6 +19,7 @@
 - 注册失败分支会调用 `AccountsStorage.Delete` 删除该原生账户目录。Manager 必须在官方调用前识别已有身份及恢复条件，保护有效密钥和诊断证据；不能仅根据子进程退出码推断原文件仍存在。
 - 已有 JSON 和有效原密钥但缺注册信息时，官方普通注册流程通过 `ResolveAccountByKey` 恢复；独立 `accounts recover` 也支持以原密钥恢复账户，且不会自行生成新的账户密钥。
 - `accounts recover` 的 `--private-key` 指向 PEM 密钥，参数还包含 path、server、email、account-id。该命令通过 stdin 交互确认，固定版本没有在此分支使用 accept-tos 跳过确认；调用者若采用此命令必须明确处理确认输入、取消和有界日志，不能让后台任务等待终端。
+- 已实际离线执行经校验的官方 Windows `lego 5.8.2` 的 `accounts --help` 和 `accounts register --help`；注册命令没有 `--private-key` 参数，不能假定恢复命令的该参数也适用于注册。帮助命令未联系 CA，不能证明注册或恢复成功。
 
 ## 官方来源
 
