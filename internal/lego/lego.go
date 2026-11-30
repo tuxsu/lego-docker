@@ -77,6 +77,7 @@ func run(ctx context.Context, binary, dataDirectory string, policy config.Certif
 	if force {
 		arguments = append(arguments, "--renew-force")
 	}
+	arguments = appendEAB(arguments, policy.EAB())
 	command := exec.CommandContext(ctx, binary, arguments...)
 	command.Env = environment(dataDirectory, policy)
 	command.WaitDelay = 2 * time.Second

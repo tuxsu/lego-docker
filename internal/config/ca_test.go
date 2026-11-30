@@ -50,16 +50,17 @@ func TestNamedCASelectionFollowsCurrentOrder(t *testing.T) {
 	}
 }
 
-func TestEnabledEABFailsClosedEvenForUnusedCA(t *testing.T) {
+func TestEnabledEABResolvesEvenForUnusedCA(t *testing.T) {
 	cleanEnvironment(t)
-	source := strings.Replace(namedCAConfig, "email: first@example.com}", "email: first@example.com, eab: {enabled: true, kid: sensitive-kid, hmac: sensitive-hmac}}", 1)
+	source := strings.Replace(namedCAConfig, "email: first@example.com}", "email: first@example.com, eab: {enabled: true, kid: sensitive-kid, hmac: c2VjcmV0}}", 1)
 	source = strings.Replace(source, "- name: implicit", "- name: implicit\n    ca: second", 1)
 	loaded, err := config.Load(writeConfig(t, source), config.Overrides{})
-	if err == nil || loaded != nil || !strings.Contains(err.Error(), "EAB") {
-		t.Fatalf("enabled EAB must fail closed explicitly: %v", err)
+	if err != nil {
+		t.Fatalf("valid enabled EAB must load without contacting a CA: %v", err)
 	}
-	if strings.Contains(err.Error(), "sensitive-kid") || strings.Contains(err.Error(), "sensitive-hmac") {
-		t.Fatal("EAB failure disclosed credentials")
+	secrets := strings.Join(loaded.Secrets(), "\n")
+	if !strings.Contains(secrets, "sensitive-kid") || !strings.Contains(secrets, "c2VjcmV0") {
+		t.Fatal("unused EAB credentials were not collected for redaction")
 	}
 }
 

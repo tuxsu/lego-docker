@@ -1,0 +1,21 @@
+version: 1
+storage:
+  path: /data
+docker:
+  enabled: false
+defaults:
+  cas:
+    - name: eab-ca
+      server: "${EAB_DIRECTORY}"
+      email: "${EAB_EMAIL}"
+      eab:
+        enabled: true
+        kid: "${EAB_KID}"
+        hmac_file: "${EAB_HMAC_FILE}"
+  dns: cloudflare
+  env:
+    CF_DNS_API_TOKEN: "${CF_DNS_API_TOKEN}"
+certificates:
+  - name: example
+    ca: eab-ca
+    domains: [example.com, "*.example.com"]

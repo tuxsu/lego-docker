@@ -95,12 +95,6 @@ func (configuration *Config) validate() error {
 }
 
 func validateCA(profile CAProfile) error {
-	if profile.EAB.Enabled {
-		return fmt.Errorf("enabled EAB is unavailable until credential validation and issuance support are installed")
-	}
-	if profile.EAB.KID != "" || profile.EAB.HMAC != "" || profile.EAB.KIDFile != "" || profile.EAB.HMACFile != "" {
-		return fmt.Errorf("disabled EAB must not contain credential fields")
-	}
 	address, err := mail.ParseAddress(profile.Email)
 	if err != nil || address.Address != profile.Email {
 		return fmt.Errorf("email is required and must be valid")
