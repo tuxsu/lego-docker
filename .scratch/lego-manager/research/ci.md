@@ -83,3 +83,12 @@ Go 使用构建研究核验的 1.27.4，不能仅因 go.mod 的语言版本为 1
 
 未执行工作流解析/运行、镜像构建、缓存读写、平台启动或远端发布；
 没有验证实际生成的 SBOM/provenance 内容，不能把本记录当作这些检查通过。
+
+## 12 实施时的静态检查工具
+
+固定 actionlint v1.7.11；官方 Git tag 经只读
+`git ls-remote` 核对为完整提交 `393031adb9afb225ee52ae2ccd7a5af5525e03e8`。
+工具通过 `go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.11` 调用，
+不引入项目依赖。没有将该选择声明为当前最新版本。
+两份 Workflow 已在 Windows 通过 actionlint；外部 ShellCheck 未启用。
+这只是静态语法/表达式检查，不改变上文镜像、Linux、缓存及远端发布未执行的边界。

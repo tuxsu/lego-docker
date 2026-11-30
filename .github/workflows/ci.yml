@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    name: Go checks and compile-only Linux targets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: 1.27.4
+      - name: Check workflow definitions
+        run: make workflow-check
+      - name: Format, vet, tests, race, host build, and cross-builds
+        run: make check
+      - name: Record scope
+        if: success()
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          Go checks passed on Linux amd64, including the applicable real
+          filesystem/flock/process tests and external Lego/Docker mock tests.
+          The linux/amd64, linux/arm64, and linux/arm/v7 binaries were compiled.
+          Cross-compilation does not establish runtime results on those targets.
+          No production ACME or real DNS validation ran.
+          EOF
+
+  images:
+    name: Three-platform build and offline s6 lifecycle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1
+        with:
+          platforms: arm64,arm
+          image: tonistiigi/binfmt:qemu-v10.2.3-68@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+        with:
+          version: v0.39.1
+          driver-opts: image=moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
+      - name: Build three-platform OCI archive without pushing
+        run: make image-multi
+      - name: Run offline image and s6 acceptance on all three platforms
+        run: make image-acceptance-multi IMAGE=lego-manager:ci
+      - name: Record scope
+        if: success()
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          Built the three-platform OCI archive without logging in or publishing.
+          linux/amd64, linux/arm64, and linux/arm/v7 offline image acceptance passed.
+          ARM ran through CI-host QEMU; this is not native ARM hardware coverage.
+          Actual s6/process/mount tests use an isolated Manager lifecycle fixture;
+          actual Manager tests use an offline Lego certificate generator.
+          Neither fixture is included in the production image. No ACME ran.
+          No registry upload or persisted SBOM/provenance was tested here.
+          EOF

@@ -38,6 +38,9 @@ The final stage checks the shell link, bare utilities needed by s6 and the entry
 
 ## Acceptance entrypoints
 
+Maintainer CI and manually gated release instructions are in [ci.md](ci.md).
+`make image-acceptance-multi` invokes the same multi-platform script below.
+
 Run from the repository root on a Linux Docker host with a Buildx builder and native or preconfigured execution support for each target. The scripts do not install emulation or use privileged containers.
 
 ```sh
