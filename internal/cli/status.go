@@ -18,9 +18,9 @@ func statusCommand() *cobra.Command {
 	command := &cobra.Command{
 		Use: "status", Short: "Inspect certificate, deployment and schedule state", Args: noArguments,
 		RunE: func(command *cobra.Command, _ []string) error {
-			format, _ := command.Flags().GetString("format")
+			format, _ := command.Flags().GetString("output")
 			if format != "text" && format != "json" {
-				return fmt.Errorf("status format must be text or json")
+				return fmt.Errorf("status output must be text or json")
 			}
 			configuration, err := LoadConfig(command)
 			if err != nil {
@@ -59,6 +59,6 @@ func statusCommand() *cobra.Command {
 		},
 	}
 	command.Flags().String("name", "", "Select one managed certificate")
-	command.Flags().String("format", "text", "Output format: text or json")
+	command.Flags().String("output", "text", "Output format: text or json")
 	return command
 }

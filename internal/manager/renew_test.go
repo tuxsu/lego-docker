@@ -276,7 +276,7 @@ func TestStatusReportsActualMaterialsWithoutACME(test *testing.T) {
 		test.Fatal(err)
 	}
 	var stdout, stderr bytes.Buffer
-	if code := cli.Execute(context.Background(), []string{"status", "--name", "example", "--format", "json", "--config", filename}, &stdout, &stderr); code != 0 {
+	if code := cli.Execute(context.Background(), []string{"status", "--name", "example", "--output", "json", "--config", filename}, &stdout, &stderr); code != 0 {
 		test.Fatalf("status failed: %s %s", stdout.String(), stderr.String())
 	}
 	var statuses []struct {
@@ -489,15 +489,16 @@ func TestStatusMissingSelectionTextAndDrift(test *testing.T) {
 		test.Fatal("unknown name accepted")
 	}
 	var stdout, stderr bytes.Buffer
-	if code := cli.Execute(context.Background(), []string{"status", "--format", "xml", "--config", filename}, &stdout, &stderr); code == 0 {
-		test.Fatal("invalid output format accepted")
+	if code := cli.Execute(context.Background(), []string{"status", "--output", "xml", "--config", filename}, &stdout, &stderr); code == 0 ||
+		stdout.Len() != 0 || !strings.Contains(stderr.String(), "status output must be text or json") {
+		test.Fatalf("invalid output choice was not rejected explicitly: %s %s", stdout.String(), stderr.String())
 	}
 	if err := operation.Issue(context.Background(), "example"); err != nil {
 		test.Fatal(err)
 	}
 	stdout.Reset()
 	stderr.Reset()
-	if code := cli.Execute(context.Background(), []string{"status", "--format", "text", "--config", filename}, &stdout, &stderr); code != 0 ||
+	if code := cli.Execute(context.Background(), []string{"status", "--output", "text", "--config", filename}, &stdout, &stderr); code != 0 ||
 		!strings.Contains(stdout.String(), "example: available") || !strings.Contains(stdout.String(), "fingerprint:") ||
 		!strings.Contains(stdout.String(), "schedule: unknown") {
 		test.Fatalf("text status incomplete: %s %s", stdout.String(), stderr.String())
@@ -529,7 +530,7 @@ func TestNamedCLIForceAndStatusDoNotAccessDocker(test *testing.T) {
 	for _, arguments := range [][]string{
 		{"issue", "--no-deploy", "--config", filename},
 		{"renew", "--name", "example", "--force", "--no-deploy", "--config", filename},
-		{"status", "--name", "example", "--format", "json", "--config", filename},
+		{"status", "--name", "example", "--output", "json", "--config", filename},
 	} {
 		var stdout, stderr bytes.Buffer
 		if code := cli.Execute(context.Background(), arguments, &stdout, &stderr); code != 0 {

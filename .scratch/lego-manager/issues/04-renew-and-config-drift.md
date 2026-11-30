@@ -36,7 +36,7 @@ Blocked by: 03
 - 同 Server 的 Key Type 变化使用隔离的原生目录；新目录存在不完整材料时拒绝覆盖。Server 变化通过 issue 在隔离目录申请，renew 明确拒绝。失败不替换旧有效标准输出。
 - 原生 JSON 缺失时，仅从经过验证的实际材料重建 id/domains/keyType，不编造 ACME URL。已知官方 JSON 原样保留；损坏、未知字段、名称/域名/Key Type 不一致均拒绝。缺失或损坏原生 PEM 不用已发布快照冒充可续期状态。
 - 签发进程非零退出但保存了新的有效材料时恢复并导出；只有原来未变材料时仍报告失败。导出失败直接返回，不再次访问 ACME。部署由 05 接入，当前不伪造部署成功。
-- 新增 `(*manager.Manager).Status(ctx context.Context, name string) ([]manager.CertificateStatus, error)` 与 `status --name --format text|json`，展示实际证书元数据、配置匹配和明确的 unknown/not_configured 部署/调度摘要。状态读取不调用 ACME 或 Docker，JSON 的 stdout 不混入日志。
+- 新增 `(*manager.Manager).Status(ctx context.Context, name string) ([]manager.CertificateStatus, error)` 与 `status --name --output text|json`，展示实际证书元数据、配置匹配和明确的 unknown/not_configured 部署/调度摘要。状态读取不调用 ACME 或 Docker，JSON 的 stdout 不混入日志。
 - 新增只返回元数据的 `certificate.InspectNative`、`(*certificate.Store).Inspect`，以及 `lego.Renew`、`lego.PrepareRenewal`；现有 New/Issue/Snapshot/Run/NativePath 接口保持兼容。过期或不匹配材料可以检查，不能因此变成可部署 Snapshot。
 - Recover/Inspect/Publish 独立检查 schema_version；即使未来状态含不兼容字段类型，也在写入前拒绝，保留原字节。接口和恢复边界详见 `docs/issuance.md`。
 
@@ -53,3 +53,10 @@ Blocked by: 03
 未执行 Docker 命令、daemon 操作、WSL 或真实 ACME。Windows 测试与 Linux 交叉编译不能证明真实 Linux flock、权限、fsync、镜像启动和容器部署；这些仍需后续环境验收。
 
 05 可复用 Renew/Status 与已有 Snapshot，替换 CLI 中 Docker 启用时要求 `--no-deploy` 的临时入口约束。部署和持久化调度记录尚未接入，因此 status 明确返回未知或未配置。原生 PEM 缺失时需要运维恢复；未来资源格式需显式适配后才能续期，不能绕过校验重新申请。10 已记录的日志缺陷仍由其票据处理。
+
+### Follow-up：status --output
+
+- `9be70d9` 修正原始 CLI 契约：公开选项为 `status --output text|json`，默认 text，移除未发布的 `--format`。同步所有受影响的 CLI 调用及运维文档，票据保持 resolved。
+- TDD 先将公开 `cli.Execute` 的 JSON 回归改为 `--output json`，观察到退出非零、`error: invalid command flag or value`；仅替换选项注册、读取及错误提示后同一回归通过。
+- text/json 回归验证实际状态内容与名称筛选；`--output xml` 必须退出非零、stdout 为空，且 stderr 明确包含 `status output must be text or json`，避免未知选项误报被当作有效的值校验测试。
+- 跟进提交基于已集成的 `5414c66`，合并检查时 integration 为该提交且已全部包含。`go test ./... -count=1`、`go vet ./...`、`git diff --check` 均通过；使用前述临时 Clang 环境执行 `go test -race ./internal/manager -run "TestStatus|TestNamedCLIForceAndStatus" -count=1 -timeout 180s` 通过，manager 包 7.793 秒。没有扩展至部署或其他行为。
