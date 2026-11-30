@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 
@@ -10,6 +11,7 @@ import (
 
 	"lego-manager/internal/config"
 	"lego-manager/internal/logging"
+	"lego-manager/internal/manager"
 	"lego-manager/internal/version"
 )
 
@@ -47,6 +49,36 @@ func NewCommand() *cobra.Command {
 			return logger.Sync()
 		},
 	})
+	issue := &cobra.Command{
+		Use: "issue", Short: "Issue missing certificates and recover valid materials", Args: noArguments,
+		RunE: func(command *cobra.Command, _ []string) error {
+			configuration, err := LoadConfig(command)
+			if err != nil {
+				return err
+			}
+			noDeploy, _ := command.Flags().GetBool("no-deploy")
+			if !noDeploy && configuration.Docker.Enabled {
+				return fmt.Errorf("deployment integration is not available yet; use issue --no-deploy")
+			}
+			logger, _, err := logging.New(configuration.Logging, command.OutOrStdout(), command.ErrOrStderr(), configuration.Secrets())
+			if err != nil {
+				return err
+			}
+			name, _ := command.Flags().GetString("name")
+			operationError := manager.New(configuration, logger).Issue(command.Context(), name)
+			if operationError != nil {
+				logger.Named("cli").Error("issue failed", zap.Error(operationError))
+			}
+			return businessError("issue", errors.Join(operationError, logger.Sync()))
+		},
+	}
+	issue.Flags().String("name", "", "Select one managed certificate")
+	issue.Flags().Bool("no-deploy", false, "Skip all Docker initialization and access")
+	root.AddCommand(issue)
+	root.AddCommand(&cobra.Command{
+		Use: "hook", Short: "Record internal Lego hook metadata", Hidden: true, Args: noArguments,
+		RunE: func(_ *cobra.Command, _ []string) error { return businessError("hook", manager.RecordHook()) },
+	})
 	root.AddCommand(&cobra.Command{
 		Use: "version", Short: "Print Manager, Lego, and Go build information", Args: noArguments,
 		RunE: func(command *cobra.Command, _ []string) error {
@@ -55,6 +87,21 @@ func NewCommand() *cobra.Command {
 		},
 	})
 	return root
+}
+
+type reportedError struct {
+	operation string
+	cause     error
+}
+
+func (err *reportedError) Error() string { return err.operation + " failed" }
+func (err *reportedError) Unwrap() error { return err.cause }
+
+func businessError(operation string, cause error) error {
+	if cause == nil {
+		return nil
+	}
+	return &reportedError{operation: operation, cause: cause}
 }
 
 func LoadConfig(command *cobra.Command) (*config.Config, error) {

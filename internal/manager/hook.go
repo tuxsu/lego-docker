@@ -1,0 +1,61 @@
+package manager
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"lego-manager/internal/certificate"
+	"lego-manager/internal/config"
+	"lego-manager/internal/lego"
+	"lego-manager/internal/storage"
+)
+
+func RecordHook() error {
+	policy := config.Certificate{
+		Name: os.Getenv("MANAGER_CERT_NAME"), Server: os.Getenv("MANAGER_SERVER"),
+		KeyType: os.Getenv("MANAGER_KEY_TYPE"), Domains: strings.Split(os.Getenv("MANAGER_DOMAINS"), ","),
+	}
+	root := os.Getenv("MANAGER_DATA_DIR")
+	if !regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`).MatchString(policy.Name) || !filepath.IsAbs(root) ||
+		policy.Server == "" || policy.Domains[0] == "" ||
+		!slices.Contains([]string{"ec256", "ec384", "rsa2048", "rsa3072", "rsa4096", "rsa8192"}, policy.KeyType) {
+		return fmt.Errorf("hook requires a valid Manager task identity")
+	}
+	if os.Getenv("LEGO_HOOK_CERT_NAME") != policy.Name ||
+		os.Getenv("LEGO_HOOK_CERT_NAME_SANITIZED") != policy.Name ||
+		os.Getenv("LEGO_HOOK_ACCOUNT_SERVER") != policy.Server ||
+		!strings.EqualFold(os.Getenv("LEGO_HOOK_CERT_KEY_TYPE"), policy.KeyType) {
+		return fmt.Errorf("hook identity differs from Manager task")
+	}
+	actualDomains := strings.Split(os.Getenv("LEGO_HOOK_CERT_DOMAINS"), ",")
+	expectedDomains := slices.Clone(policy.Domains)
+	slices.Sort(actualDomains)
+	slices.Sort(expectedDomains)
+	if !slices.Equal(actualDomains, expectedDomains) {
+		return fmt.Errorf("hook domains differ from Manager task")
+	}
+	directory := filepath.Join(lego.NativePath(root, policy), "certificates")
+	for variable, suffix := range map[string]string{
+		"LEGO_HOOK_CERT_PATH": ".crt", "LEGO_HOOK_CERT_KEY_PATH": ".key", "LEGO_HOOK_ISSUER_CERT_PATH": ".issuer.crt",
+		"LEGO_HOOK_CERT_PEM_PATH": ".pem", "LEGO_HOOK_CERT_PFX_PATH": ".pfx",
+	} {
+		path := os.Getenv(variable)
+		if path == "" && variable != "LEGO_HOOK_CERT_PATH" && variable != "LEGO_HOOK_CERT_KEY_PATH" {
+			continue
+		}
+		expected := filepath.Join(directory, policy.Name+suffix)
+		if !filepath.IsAbs(path) || filepath.Clean(path) != filepath.Clean(expected) {
+			return fmt.Errorf("hook material path is outside the expected native identity")
+		}
+	}
+	snapshot, err := certificate.ReadNative(directory, policy, time.Now())
+	if err != nil {
+		return err
+	}
+	return storage.WriteJSON(filepath.Join(root, "state", policy.Name, "hook.json"), snapshot.Metadata)
+}

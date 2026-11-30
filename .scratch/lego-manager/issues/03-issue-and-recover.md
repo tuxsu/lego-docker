@@ -1,7 +1,7 @@
 # 03: 单次申请证书并安全导出，支持已有数据恢复
 
 Type: task
-Status: ready-for-agent
+Status: claimed
 Blocked by: 01
 
 **What to build:** issue --no-deploy 能为缺失的受管证书申请并导出标准证书文件；已有符合配置的有效材料直接复用，缺少 Hook 元数据或标准输出时自动恢复。
