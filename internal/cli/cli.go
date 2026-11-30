@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"time"
 
 	"github.com/spf13/cobra"
 	"go.uber.org/zap"
@@ -100,18 +101,18 @@ func NewCommand() *cobra.Command {
 }
 
 type reportedError struct {
-	operation string
-	cause     error
+	message string
+	cause   error
 }
 
-func (err *reportedError) Error() string { return err.operation + " failed" }
+func (err *reportedError) Error() string { return err.message }
 func (err *reportedError) Unwrap() error { return err.cause }
 
 func businessError(operation string, cause error) error {
 	if cause == nil {
 		return nil
 	}
-	return &reportedError{operation: operation, cause: cause}
+	return &reportedError{message: operation + " failed", cause: cause}
 }
 
 type configurationError struct{ cause error }
@@ -140,14 +141,40 @@ func LoadConfig(command *cobra.Command) (*config.Config, error) {
 }
 
 func Execute(ctx context.Context, arguments []string, stdout, stderr io.Writer) int {
+	done := make(chan int, 1)
+	go func() { done <- execute(ctx, arguments, stdout, stderr) }()
+	select {
+	case code := <-done:
+		return code
+	case <-ctx.Done():
+	}
+	timer := time.NewTimer(30 * time.Second)
+	defer timer.Stop()
+	select {
+	case code := <-done:
+		return code
+	case <-timer.C:
+		_, _ = fmt.Fprintln(stderr, "error: shutdown exceeded 30s; unfinished work was not flushed")
+		return 1
+	}
+}
+
+func execute(ctx context.Context, arguments []string, stdout, stderr io.Writer) int {
 	command := NewCommand()
 	command.SetArgs(arguments)
 	command.SetOut(stdout)
 	command.SetErr(stderr)
 	if err := command.ExecuteContext(ctx); err != nil {
-		_, _ = fmt.Fprintln(stderr, "error:", err)
 		var permanent *configurationError
+		var reported *reportedError
+		message := "command failed"
 		if errors.As(err, &permanent) {
+			message = permanent.Error()
+		} else if errors.As(err, &reported) {
+			message = reported.Error()
+		}
+		_, _ = fmt.Fprintln(stderr, "error:", message)
+		if permanent != nil {
 			return 78
 		}
 		return 1

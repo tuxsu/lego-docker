@@ -10,6 +10,7 @@ import (
 	"go.uber.org/zap"
 
 	"lego-manager/internal/config"
+	"lego-manager/internal/logging"
 )
 
 func (manager *Manager) Daemon(ctx context.Context, name string, clock Clock) error {
@@ -56,7 +57,7 @@ func (manager *Manager) certificateLoop(ctx context.Context, policy config.Certi
 	for ctx.Err() == nil {
 		plans, err := manager.Plan(policy.Name, clock.Now())
 		if err != nil {
-			manager.logger.Error("schedule failed", zap.String("certificate", policy.Name))
+			manager.logger.Error("schedule failed", zap.String("certificate", policy.Name), zap.Error(err))
 			return
 		}
 		plan := plans[0]
@@ -64,8 +65,10 @@ func (manager *Manager) certificateLoop(ctx context.Context, policy config.Certi
 			if ctx.Err() != nil {
 				return
 			}
-			manager.logger.Error("save schedule failed", zap.String("certificate", policy.Name))
+			manager.logger.Error("save schedule failed", zap.String("certificate", policy.Name), zap.Error(err))
 		}
+		logging.CronLogger(manager.logger).Info("next check planned", "certificate", policy.Name,
+			"operation", "schedule", "next_check", plan.NextCheck)
 		if err := clock.WaitUntil(ctx, plan.NextCheck); err != nil || ctx.Err() != nil {
 			return
 		}
@@ -113,7 +116,7 @@ func (manager *Manager) daemonTask(ctx context.Context, name string, checkRenewa
 	}
 	if err := errors.Join(result.certificate, result.deployment); err != nil {
 		manager.logger.Error("daemon task failed", zap.String("certificate", name),
-			zap.Bool("certificate_failed", result.certificate != nil), zap.Bool("deployment_failed", result.deployment != nil))
+			zap.Bool("certificate_failed", result.certificate != nil), zap.Bool("deployment_failed", result.deployment != nil), zap.Error(err))
 	}
 	return result
 }

@@ -159,16 +159,6 @@ func TestExecDeadlineClosesHijackedConnection(t *testing.T) {
 	}
 }
 
-func TestExecOutputCapsAndDrainsBothStreams(t *testing.T) {
-	data := bytes.Repeat([]byte("x"), maxLogBytes*5)
-	reader := bytes.NewReader(append(streamFrame(1, data), streamFrame(2, data)...))
-	var stdout, stderr bytes.Buffer
-	err := copyExecOutput(reader, &boundedLogWriter{writer: &stdout}, &boundedLogWriter{writer: &stderr})
-	if err != nil || reader.Len() != 0 || stdout.Len() != maxLogBytes || stderr.Len() != maxLogBytes {
-		t.Fatalf("draining error %v, remaining %d, output %d/%d", err, reader.Len(), stdout.Len(), stderr.Len())
-	}
-}
-
 func TestExecRejectsMalformedFrames(t *testing.T) {
 	padding := streamFrame(1, nil)
 	padding[2] = 1

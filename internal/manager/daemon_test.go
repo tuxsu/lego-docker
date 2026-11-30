@@ -461,6 +461,8 @@ type panicOnceCore struct {
 
 func (core *panicOnceCore) Enabled(zapcore.Level) bool { return true }
 
+func (core *panicOnceCore) With([]zapcore.Field) zapcore.Core { return core }
+
 func (core *panicOnceCore) Check(entry zapcore.Entry, checked *zapcore.CheckedEntry) *zapcore.CheckedEntry {
 	return checked.AddCore(entry, core)
 }

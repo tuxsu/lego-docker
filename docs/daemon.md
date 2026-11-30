@@ -74,10 +74,17 @@ coordination across hosts are outside that guarantee.
 
 SIGTERM or SIGINT cancels intake and waits, cancels running Lego process trees,
 waits for workers to release locks and close Docker clients, then flushes logs
-before main exits successfully. Docker Exec cancellation still cannot prove a
+before main exits successfully. The CLI allows 30 seconds after cancellation;
+if work/output remains blocked, it returns 1 with a static timeout diagnostic
+and does not claim unfinished work was flushed. Docker Exec cancellation still cannot prove a
 remote command has stopped; see `docs/deployment.md`. Configuration loading or
 validation failures exit 78; other startup failures exit nonzero. A recovered
 task panic releases its locks and does not poison later checks.
+
+Logging formats, redaction limits, stream budgets and level-only SIGHUP control
+are documented in [logging.md](logging.md). HUP must reach the Go process;
+s6/PID 1 does not automatically forward it. Reload retains CLI/environment
+priority and requires a parent-directory mount for atomic file replacement.
 
 ## Read-only status and saved results
 

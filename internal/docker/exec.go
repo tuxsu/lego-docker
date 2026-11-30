@@ -13,8 +13,6 @@ import (
 	"lego-manager/internal/logging"
 )
 
-const maxLogBytes = 64 << 10
-
 func (c *Client) Exec(ctx context.Context, id, user string, commands [][]string) error {
 	for _, command := range commands {
 		if len(command) == 0 || command[0] == "" {
@@ -51,10 +49,10 @@ func (c *Client) execCommand(ctx context.Context, id, user string, index int, co
 	defer attached.Close()
 	stopClose := context.AfterFunc(attachCtx, attached.Close)
 	defer stopClose()
-	logger := c.logger.With(zap.String("container", id), zap.Int("command", index))
+	logger := logging.FromContext(ctx, c.logger).Named("docker").With(zap.String("container", id), zap.Int("command", index))
 	stdout := logging.NewLineWriter(logger, "stdout")
 	stderr := logging.NewLineWriter(logger, "stderr")
-	copyErr := copyExecOutput(attached.Reader, &boundedLogWriter{writer: stdout}, &boundedLogWriter{writer: stderr})
+	copyErr := copyExecOutput(attached.Reader, stdout, stderr)
 	closeErr := errors.Join(stdout.Close(), stderr.Close())
 	if attachCtx.Err() != nil {
 		return attachCtx.Err()
@@ -70,6 +68,7 @@ func (c *Client) execCommand(ctx context.Context, id, user string, index int, co
 			return fmt.Errorf("inspect exec: %w", err)
 		}
 		if !result.Running {
+			logger.Info("exec completed", zap.Int("exit_code", result.ExitCode))
 			if result.ExitCode != 0 {
 				return fmt.Errorf("exec exited with status %d", result.ExitCode)
 			}
@@ -83,29 +82,6 @@ func (c *Client) execCommand(ctx context.Context, id, user string, index int, co
 		case <-timer.C:
 		}
 	}
-}
-
-type boundedLogWriter struct {
-	writer  io.Writer
-	written int
-}
-
-func (writer *boundedLogWriter) Write(data []byte) (int, error) {
-	size := len(data)
-	if remaining := maxLogBytes - writer.written; remaining > 0 {
-		if len(data) > remaining {
-			data = data[:remaining]
-		}
-		written, err := writer.writer.Write(data)
-		writer.written += written
-		if err != nil {
-			return written, err
-		}
-		if written != len(data) {
-			return written, io.ErrShortWrite
-		}
-	}
-	return size, nil
 }
 
 func copyExecOutput(reader io.Reader, stdout, stderr io.Writer) error {
@@ -122,11 +98,10 @@ func copyExecOutput(reader io.Reader, stdout, stderr io.Writer) error {
 		}
 		size := int64(binary.BigEndian.Uint32(header[4:]))
 		if header[0] == 3 {
-			message, err := io.ReadAll(io.LimitReader(reader, min(size, 4096)))
-			if err != nil {
+			if _, err := io.CopyN(io.Discard, reader, size); err != nil {
 				return fmt.Errorf("read daemon exec error: %w", err)
 			}
-			return fmt.Errorf("daemon exec error: %s", message)
+			return fmt.Errorf("daemon exec error")
 		}
 		writer := stdout
 		if header[0] == 2 {

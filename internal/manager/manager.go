@@ -13,6 +13,7 @@ import (
 	"lego-manager/internal/certificate"
 	"lego-manager/internal/config"
 	"lego-manager/internal/lego"
+	"lego-manager/internal/logging"
 	"lego-manager/internal/storage"
 )
 
@@ -57,6 +58,12 @@ func (manager *Manager) issue(ctx context.Context, name string, checkRenewal boo
 }
 
 func (manager *Manager) issueOne(ctx context.Context, policy config.Certificate, checkRenewal bool) (result error) {
+	operation := "issue"
+	if checkRenewal {
+		operation = "once"
+	}
+	ctx, logger, finish := logging.Task(ctx, manager.logger, operation, policy.Name)
+	defer finish(&result)
 	ctx, release, err := manager.lockCertificate(ctx, policy.Name)
 	if err != nil {
 		return err
@@ -69,7 +76,7 @@ func (manager *Manager) issueOne(ctx context.Context, policy config.Certificate,
 		if checkRenewal {
 			return manager.renewLocked(ctx, policy, false)
 		}
-		manager.logger.Info("certificate available", zap.String("certificate", policy.Name), zap.Bool("reused", true))
+		logger.Info("certificate available", zap.Bool("reused", true))
 		return nil
 	}
 	if errors.Is(recoveryError, certificate.ErrSchema) {

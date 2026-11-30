@@ -1,7 +1,7 @@
 # 10: 提供完整、可调整且统一脱敏的运行日志
 
 Type: task
-Status: ready-for-agent
+Status: claimed
 Blocked by: 07
 
 **What to build:** 运维人员可以在 CLI、Lego、Docker 和 Cron 中使用一致的安全日志，选择展示格式并在长期运行时调整级别，得到完整且有界的故障证据。
@@ -27,6 +27,8 @@ Blocked by: 07
 不等待后续事件或重试票据才建立可复用日志契约；后续行为继续沿用该契约。当前 Windows 不执行 Docker 或 WSL，不把 s6 系统日志宣称为全部经过 Zap。
 
 ## Comments
+
+2026-11-30：10 已由 `ticket/10-observability`（`E:/lego-worktrees/10`，基线 `9830f55b42b908eb6519ddf05984411a7d5af432`）领取。按已授权公开 Seam（logging、CLI、Lego fixture process、Docker SDK HTTP）逐项 red→green；保留 08/09/11 的业务所有权，仅最小接入共享日志。
 
 2026-11-30 集成期间的源码核查，待本票据用公开日志接口建立回归并修复：
 

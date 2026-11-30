@@ -12,6 +12,7 @@ import (
 	"lego-manager/internal/deploy"
 	"lego-manager/internal/docker"
 	"lego-manager/internal/lego"
+	"lego-manager/internal/logging"
 )
 
 func (manager *Manager) Deploy(ctx context.Context, name string, force bool) (result error) {
@@ -46,6 +47,8 @@ func (manager *Manager) Deploy(ctx context.Context, name string, force bool) (re
 }
 
 func (manager *Manager) deployOne(ctx context.Context, adapter *docker.Client, policy config.Certificate, force bool) (result error) {
+	ctx, logger, finish := logging.Task(ctx, manager.logger, "deploy", policy.Name)
+	defer finish(&result)
 	ctx, release, err := manager.lockCertificate(ctx, policy.Name)
 	if err != nil {
 		return err
@@ -57,7 +60,7 @@ func (manager *Manager) deployOne(ctx context.Context, adapter *docker.Client, p
 		return err
 	}
 	if force {
-		return deploy.ApplyForced(ctx, adapter, manager.configuration.Storage.Path, policy, snapshot, manager.logger)
+		return deploy.ApplyForced(ctx, adapter, manager.configuration.Storage.Path, policy, snapshot, logger)
 	}
-	return deploy.Apply(ctx, adapter, manager.configuration.Storage.Path, policy, snapshot, manager.logger)
+	return deploy.Apply(ctx, adapter, manager.configuration.Storage.Path, policy, snapshot, logger)
 }

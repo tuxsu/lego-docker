@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"go.uber.org/zap/zapcore"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -17,7 +18,7 @@ const maxConfigBytes = 1 << 20
 
 var environmentReference = regexp.MustCompile(`\$\{([^}]*)\}`)
 
-func Load(filename string, overrides Overrides) (*Config, error) {
+func readDocument(filename string) (*yaml.Node, error) {
 	if filename == "" {
 		filename = os.Getenv("CONFIG_FILE")
 		if filename == "" {
@@ -26,28 +27,72 @@ func Load(filename string, overrides Overrides) (*Config, error) {
 	}
 	file, err := os.Open(filename)
 	if err != nil {
-		return nil, fmt.Errorf("open configuration file failed")
+		return nil, safeFailure("open configuration file failed", err)
 	}
 	defer file.Close()
 	source, err := io.ReadAll(io.LimitReader(file, maxConfigBytes+1))
 	if err != nil || len(source) > maxConfigBytes {
-		return nil, fmt.Errorf("configuration cannot be read or exceeds 1 MiB")
+		return nil, safeFailure("configuration cannot be read or exceeds 1 MiB", err)
 	}
 	var document yaml.Node
 	decoder := yaml.NewDecoder(bytes.NewReader(source))
 	if err := decoder.Decode(&document); err != nil || len(document.Content) != 1 {
-		return nil, fmt.Errorf("invalid YAML configuration")
+		return nil, safeFailure("invalid YAML configuration", err)
 	}
 	var extra yaml.Node
 	if err := decoder.Decode(&extra); err != io.EOF {
-		return nil, fmt.Errorf("configuration must contain one YAML document")
+		return nil, safeFailure("configuration must contain one YAML document", err)
 	}
-	if err := expand(&document); err != nil {
+	return &document, nil
+}
+
+func LoadLogLevel(filename, override string) (string, error) {
+	level := precedence(override, os.Getenv("LOG_LEVEL"))
+	if level == "" {
+		document, err := readDocument(filename)
+		if err != nil {
+			return "", err
+		}
+		node := child(child(document.Content[0], "logging"), "level")
+		level = "info"
+		if node != nil {
+			if err := expand(node); err != nil {
+				return "", err
+			}
+			if node.Kind != yaml.ScalarNode || node.Tag != "!!str" {
+				return "", fmt.Errorf("logging.level is invalid")
+			}
+			level = node.Value
+		}
+		var selected struct {
+			Logging struct {
+				Level string `yaml:"level"`
+			} `yaml:"logging"`
+		}
+		if document.Content[0].Kind != yaml.MappingNode {
+			return "", fmt.Errorf("logging configuration is invalid")
+		}
+		if err := document.Decode(&selected); err != nil {
+			return "", safeFailure("logging configuration is invalid", err)
+		}
+	}
+	if _, err := zapcore.ParseLevel(level); err != nil {
+		return "", safeFailure("logging.level is invalid", err)
+	}
+	return level, nil
+}
+
+func Load(filename string, overrides Overrides) (*Config, error) {
+	document, err := readDocument(filename)
+	if err != nil {
 		return nil, err
 	}
-	expanded, err := yaml.Marshal(&document)
+	if err := expand(document); err != nil {
+		return nil, err
+	}
+	expanded, err := yaml.Marshal(document)
 	if err != nil {
-		return nil, fmt.Errorf("invalid YAML configuration")
+		return nil, safeFailure("invalid YAML configuration", err)
 	}
 	configuration := &Config{
 		Version:  1,
@@ -74,7 +119,7 @@ func Load(filename string, overrides Overrides) (*Config, error) {
 	strict := yaml.NewDecoder(bytes.NewReader(expanded))
 	strict.KnownFields(true)
 	if err := strict.Decode(configuration); err != nil {
-		return nil, fmt.Errorf("invalid configuration: unknown field or invalid value type")
+		return nil, safeFailure("invalid configuration: unknown field or invalid value type", err)
 	}
 	configuration.Storage.Path = precedence(overrides.DataDir, os.Getenv("DATA_DIR"), configuration.Storage.Path)
 	configuration.Logging.Level = precedence(overrides.LogLevel, os.Getenv("LOG_LEVEL"), configuration.Logging.Level)
