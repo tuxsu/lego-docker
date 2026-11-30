@@ -7,6 +7,8 @@ add `task_id`, `certificate` and `operation`. Task start/completion records incl
 `exit_code`. Deployment records add `target` and `container`, and command output
 adds `stream` (`stdout` or `stderr`). Command position is `command`, never argv.
 Scheduler and retry records describe their next planned time and attempt.
+Persisted retry attempts include `phase`, `attempts`, `result`, `classification`,
+`next_retry` and `state_saved`; gated hints do not create attempt records.
 One daemon attempt shares its task ID across certificate/deployment phases and
 panic recovery; separate attempts receive new IDs.
 
@@ -75,7 +77,7 @@ same public interface.
 The logging core scrubs messages, logger names, caller paths, stacks, error
 strings, field names and nested field values. This applies to `With`, `Check`,
 direct core `Write` and `Sync` errors, including existing subloggers. Sensitive
-field names, common credential assignments, Bearer tokens, HTTP URL credentials
+field names, common credential assignments, Bearer tokens, URL credentials
 and URL queries are masked. Loaded DNS environment values, credential-file paths
 and bounded credential-file contents are supplied as known values. Never pass a
 whole configuration with `zap.Any`, private material or raw command arguments.
@@ -129,8 +131,11 @@ completion flushes after work stops. If work/output remains blocked, it attempts
 static stderr timeout diagnostic for at most another 100 ms and returns exit 1;
 even blocked stderr cannot hold the entry indefinitely. Main then exits without
 claiming the unfinished work was flushed. Configure the supervisor/container
-grace period to exceed that budget. This is a last-resort bound, not proof that
-a remote Docker Exec process stopped.
+grace period to exceed that budget. The image/runtime contract allows 35 seconds
+before killing Manager, another 5 seconds for supervision finish, and a container
+stop grace period of at least 45 seconds. Image configuration and its Linux
+acceptance remain separate work. A deadline exit does not prove that a remote
+Docker Exec process stopped.
 
 Run the public-behavior tests without Docker or ACME:
 
@@ -147,5 +152,6 @@ graceful TERM with a Lego fixture. `TestProductionShutdownDeadlineWithBlockedOut
 fills a real stdout pipe and verifies the real main exits 1 around 30 seconds.
 The CLI blocked-writer tests exercise the deadline on Windows with stdout or both
 streams blocked and verify that `Sync` does not race unfinished work. Observer
-tests cover Cron/control/task context; real encoders and fixture process/SDK HTTP tests cover privacy and
-stream behavior. Linux test-binary cross-compilation is not execution evidence.
+tests cover Cron/control/task context; real encoders and fixture process/SDK HTTP
+tests cover privacy and stream behavior. Linux test-binary cross-compilation is
+not execution evidence.
