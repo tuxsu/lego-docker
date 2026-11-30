@@ -44,6 +44,16 @@
 - 恢复交互确认：https://github.com/go-acme/lego/blob/v5.8.2/cmd/internal/prompt/prompt.go
 - 原生注册信息字段：https://github.com/go-acme/lego/blob/v5.8.2/acme/commons.go
 
+## 官方 CLI 的本地 EAB 注册与复用
+
+2026-12-01 运行仓库外 `E:/lego-cli-verification/account-eab-probe/main.go`，使用同一个已校验的官方 Windows Lego 5.8.2，连接本机自签名 HTTPS fixture。fixture 验证 EAB 内层 JWS 的 HS256、KID、账户端点 URL、HMAC 签名及其公钥与外层 JWK 相同；仅实验命令使用 `--tls-skip-verify`，所有原始子进程输出直接持续丢弃。
+
+- 第一次 `accounts register` 成功，真实原生 JSON 使用 `id`、`email`、`server`、`registration.accountURL`。
+- 保持同一 path／account-id，再次调用并换用另一份有效 HMAC 与 `RSA2048` 参数，注册请求总数仍为 1，原账户密钥逐字节不变；已有账户没有重新绑定 EAB 或按本次 key-type 替换账户密钥。
+- 另一独立 path／account-id 在相同 Directory、email 和初始 EAB 下注册独立账户，密钥不同。三次命令成功，合计 2 次已验证 EAB 注册、零非预期端点请求。
+
+这是实际官方 CLI 对合成服务的账户行为证据，不是 Manager 双证书签发组合或真实机构的 EAB 政策验证。官方实现依据仍为固定版本 `acme/api/account.go` 的 `NewEAB`、`cmd/cmd_accounts_register.go` 和原生账户存储源码。
+
 ## 边界
 
 以上包括固定版本源码、离线帮助和本机合成服务实验，不是真实 CA 集成验证。各 CA 的当前账户政策、EAB 签发和复用限制不能由通用 CLI 参数推断；确定需要支持的 CA 后，应另查对应机构官方资料。
