@@ -71,23 +71,24 @@ func run(ctx context.Context, binary, dataDirectory string, policy config.Certif
 	defer cleanup()
 	stdout := logging.NewLineWriter(logger, "stdout")
 	stderr := logging.NewLineWriter(logger, "stderr")
-	defer stdout.Close()
-	defer stderr.Close()
 	command.Stdout, command.Stderr = stdout, stderr
 	if err := start(); err != nil {
-		return fmt.Errorf("start Lego process: %w", err)
+		return errors.Join(fmt.Errorf("start Lego process: %w", err), stdout.Close(), stderr.Close())
 	}
-	if err := command.Wait(); err != nil {
+	waitErr := command.Wait()
+	closeErr := errors.Join(stdout.Close(), stderr.Close())
+	logger.Info("Lego process completed", zap.Int("exit_code", command.ProcessState.ExitCode()))
+	if waitErr != nil {
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return errors.Join(ctx.Err(), closeErr)
 		}
 		var exit *exec.ExitError
-		if errors.As(err, &exit) {
-			return fmt.Errorf("Lego exited with code %d", exit.ExitCode())
+		if errors.As(waitErr, &exit) {
+			return errors.Join(fmt.Errorf("Lego exited with code %d: %w", exit.ExitCode(), waitErr), closeErr)
 		}
-		return fmt.Errorf("Lego process could not complete: %w", err)
+		return errors.Join(fmt.Errorf("Lego process could not complete: %w", waitErr), closeErr)
 	}
-	return ctx.Err()
+	return errors.Join(ctx.Err(), closeErr)
 }
 
 func environment(dataDirectory string, policy config.Certificate) []string {

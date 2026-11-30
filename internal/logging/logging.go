@@ -39,7 +39,7 @@ func New(options config.Logging, output, errorOutput io.Writer, secrets []string
 	if options.LevelCase == "upper" {
 		encoderConfig.EncodeLevel = zapcore.CapitalLevelEncoder
 	}
-	if options.Format != "json" && options.Format != "text" && options.Color == "always" {
+	if options.Format == "console" && (options.Color == "always" || options.Color == "auto" && isTerminal(output)) {
 		encoderConfig.EncodeLevel = zapcore.LowercaseColorLevelEncoder
 		if options.LevelCase == "upper" {
 			encoderConfig.EncodeLevel = zapcore.CapitalColorLevelEncoder
@@ -49,11 +49,13 @@ func New(options config.Logging, output, errorOutput io.Writer, secrets []string
 	if options.Format == "json" {
 		encoder = zapcore.NewJSONEncoder(encoderConfig)
 	}
+	internal := zapcore.Lock(&outputSyncer{writer: errorOutput})
 	core := &redactingCore{
 		core:     zapcore.NewCore(encoder, zapcore.Lock(&outputSyncer{writer: output}), level),
 		redactor: newRedactor(secrets), options: options,
+		internal: internal,
 	}
-	loggerOptions := []zap.Option{zap.ErrorOutput(zapcore.Lock(&outputSyncer{writer: errorOutput}))}
+	loggerOptions := []zap.Option{zap.ErrorOutput(internal)}
 	if options.Caller {
 		loggerOptions = append(loggerOptions, zap.AddCaller())
 	}
@@ -77,21 +79,39 @@ func timeLayout(value string) string {
 }
 
 type outputSyncer struct {
-	writer io.Writer
+	writer     io.Writer
+	writeError error
 }
 
 func (output *outputSyncer) Write(data []byte) (int, error) {
-	return output.writer.Write(data)
+	written, err := output.writer.Write(data)
+	if written != len(data) && err == nil {
+		err = io.ErrShortWrite
+	}
+	if err != nil && output.writeError == nil {
+		output.writeError = err
+	}
+	return written, err
 }
 
 func (output *outputSyncer) Sync() error {
 	syncer, ok := output.writer.(interface{ Sync() error })
 	if !ok {
-		return nil
+		return output.writeError
 	}
 	err := syncer.Sync()
 	if (output.writer == os.Stdout || output.writer == os.Stderr) && (errors.Is(err, syscall.EINVAL) || errors.Is(err, syscall.ENOTTY)) {
-		return nil
+		err = nil
 	}
-	return err
+	return errors.Join(output.writeError, err)
+}
+
+func isTerminal(output io.Writer) bool {
+	if terminal, ok := output.(interface{ IsTerminal() bool }); ok {
+		return terminal.IsTerminal()
+	}
+	if file, ok := output.(interface{ Fd() uintptr }); ok {
+		return terminalDescriptor(file.Fd())
+	}
+	return false
 }

@@ -95,6 +95,8 @@ func legoFixture() int {
 		return 25
 	}
 	switch os.Getenv("FIXTURE_MODE") {
+	case "logging":
+		return loggingFixture()
 	case "fail-before":
 		fmt.Fprintln(os.Stderr, "provider failed fixture-secret")
 		return 31

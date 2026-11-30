@@ -20,7 +20,7 @@ func statusCommand() *cobra.Command {
 		RunE: func(command *cobra.Command, _ []string) error {
 			format, _ := command.Flags().GetString("output")
 			if format != "text" && format != "json" {
-				return fmt.Errorf("status output must be text or json")
+				return &reportedError{message: "status output must be text or json"}
 			}
 			configuration, err := LoadConfig(command)
 			if err != nil {

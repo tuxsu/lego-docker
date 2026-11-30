@@ -2,6 +2,7 @@ package logging
 
 import (
 	"encoding/json"
+	"errors"
 	"regexp"
 	"sort"
 	"strings"
@@ -15,29 +16,39 @@ import (
 const redacted = "[REDACTED]"
 
 var sensitiveKey = regexp.MustCompile(`(?i)(password|passwd|secret|token|authorization|private.?key|api.?key|credential)`)
-var privatePEM = regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)`)
-var urlCredentials = regexp.MustCompile(`(https?://)[^\s/@]+(?::[^\s/@]*)?@`)
-var urlQuery = regexp.MustCompile(`(https?://[^\s?]+)\?[^\s]*`)
+var privatePatterns = streamPatterns(nil)
+var urlCredentials = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^\s/@]+(?::[^\s/@]*)?@`)
+var urlQuery = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://[^\s?]+)\?[^\s]*`)
 var assignments = regexp.MustCompile(`(?i)((?:password|passwd|secret|token|authorization|api[_-]?key|credential)\s*[:=]\s*)[^\s,;]+`)
 var bearer = regexp.MustCompile(`(?i)\bBearer\s+[^\s,;]+`)
 
 type redactor struct {
-	values []string
+	values   []string
+	patterns *prefixNode
 }
 
 func newRedactor(secrets []string) *redactor {
 	values := append([]string(nil), secrets...)
 	sort.Slice(values, func(first, second int) bool { return len(values[first]) > len(values[second]) })
-	return &redactor{values: values}
+	return &redactor{values: values, patterns: streamPatterns(values)}
 }
 
 func (redactor *redactor) text(value string) string {
+	if strings.Contains(value, pemBegin) {
+		filter := streamRedactor{root: privatePatterns}
+		var output strings.Builder
+		emit := func(character byte) { _ = output.WriteByte(character) }
+		for index := range len(value) {
+			filter.write(value[index], emit)
+		}
+		filter.close(emit)
+		value = output.String()
+	}
 	for _, secret := range redactor.values {
 		if secret != "" {
 			value = strings.ReplaceAll(value, secret, redacted)
 		}
 	}
-	value = privatePEM.ReplaceAllString(value, redacted)
 	value = urlCredentials.ReplaceAllString(value, "${1}"+redacted+"@")
 	value = urlQuery.ReplaceAllString(value, "${1}?"+redacted)
 	value = assignments.ReplaceAllString(value, "${1}"+redacted)
@@ -87,6 +98,7 @@ type redactingCore struct {
 	redactor *redactor
 	options  config.Logging
 	fields   []zapcore.Field
+	internal zapcore.WriteSyncer
 }
 
 func (core *redactingCore) Enabled(level zapcore.Level) bool {
@@ -95,8 +107,14 @@ func (core *redactingCore) Enabled(level zapcore.Level) bool {
 
 func (core *redactingCore) With(fields []zapcore.Field) zapcore.Core {
 	all := append([]zapcore.Field(nil), core.fields...)
-	all = append(all, core.cleanFields(fields)...)
-	return &redactingCore{core: core.core, redactor: core.redactor, options: core.options, fields: all}
+	for _, field := range fields {
+		if field.Type == zapcore.NamespaceType {
+			all = append(all, field)
+		} else {
+			all = append(all, core.cleanFields([]zapcore.Field{field})...)
+		}
+	}
+	return &redactingCore{core: core.core, redactor: core.redactor, options: core.options, fields: all, internal: core.internal}
 }
 
 func (core *redactingCore) Check(entry zapcore.Entry, checked *zapcore.CheckedEntry) *zapcore.CheckedEntry {
@@ -112,7 +130,7 @@ func (core *redactingCore) Write(entry zapcore.Entry, fields []zapcore.Field) er
 	entry.Stack = core.redactor.text(entry.Stack)
 	entry.Caller.File = core.redactor.text(entry.Caller.File)
 	all := append([]zapcore.Field(nil), core.fields...)
-	all = append(all, core.cleanFields(fields)...)
+	all = core.cleanFields(append(all, fields...))
 	if err := core.core.Write(entry, all); err != nil {
 		return &redactedError{cause: err, message: core.redactor.text(err.Error())}
 	}
@@ -120,7 +138,7 @@ func (core *redactingCore) Write(entry zapcore.Entry, fields []zapcore.Field) er
 }
 
 func (core *redactingCore) Sync() error {
-	if err := core.core.Sync(); err != nil {
+	if err := errors.Join(core.core.Sync(), core.internal.Sync()); err != nil {
 		return &redactedError{cause: err, message: core.redactor.text(err.Error())}
 	}
 	return nil
@@ -137,9 +155,6 @@ func (err *redactedError) Unwrap() error { return err.cause }
 func (core *redactingCore) cleanFields(fields []zapcore.Field) []zapcore.Field {
 	encoder := zapcore.NewMapObjectEncoder()
 	for _, field := range fields {
-		if field.Type == zapcore.NamespaceType {
-			field.Key = core.redactor.text(field.Key)
-		}
 		field.AddTo(encoder)
 	}
 	safe := core.redactor.value(encoder.Fields).(map[string]any)
@@ -154,3 +169,5 @@ func (core *redactingCore) cleanFields(fields []zapcore.Field) []zapcore.Field {
 func (core *redactingCore) lineOptions() (bool, int) {
 	return core.options.CommandOutput, core.options.MaxLineBytes
 }
+
+func (core *redactingCore) streamPatterns() *prefixNode { return core.redactor.patterns }

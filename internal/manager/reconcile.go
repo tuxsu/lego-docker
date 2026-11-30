@@ -55,7 +55,7 @@ func (manager *Manager) startDeploymentReconcile(ctx context.Context, name strin
 				return
 			}
 			if err := manager.Deploy(ctx, name, false); err != nil && ctx.Err() == nil {
-				manager.logger.Warn("deployment reconcile failed", zap.String("operation", "deploy"), zap.String("status", "failed"))
+				manager.logger.Warn("deployment reconcile failed", zap.String("operation", "deploy"), zap.String("status", "failed"), zap.Error(err))
 			}
 		}
 	})
@@ -64,7 +64,7 @@ func (manager *Manager) startDeploymentReconcile(ctx context.Context, name strin
 			settings := manager.configuration.Docker
 			adapter, err := docker.New(settings.Host, settings.APITimeout, settings.ExecTimeout, manager.logger.Named("docker"))
 			if err != nil {
-				manager.logger.Warn("initialize event listener failed", zap.String("operation", "deploy"), zap.String("status", "failed"))
+				manager.logger.Warn("initialize event listener failed", zap.String("operation", "deploy"), zap.String("status", "failed"), zap.Error(err))
 				return
 			}
 			defer adapter.Close()

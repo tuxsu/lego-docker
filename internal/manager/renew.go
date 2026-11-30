@@ -14,6 +14,7 @@ import (
 	"lego-manager/internal/certificate"
 	"lego-manager/internal/config"
 	"lego-manager/internal/lego"
+	"lego-manager/internal/logging"
 )
 
 func (manager *Manager) Renew(ctx context.Context, name string, force bool) error {
@@ -38,6 +39,8 @@ func (manager *Manager) Renew(ctx context.Context, name string, force bool) erro
 }
 
 func (manager *Manager) renewOne(ctx context.Context, policy config.Certificate, force bool) (result error) {
+	ctx, _, finish := logging.Task(ctx, manager.logger, "renew", policy.Name)
+	defer finish(&result)
 	return manager.operation(ctx, policy, "certificate", true, func(ctx context.Context, _ *RetryState) error {
 		return manager.renewLocked(ctx, policy, force)
 	})
@@ -91,7 +94,7 @@ func (manager *Manager) runAndPublish(ctx context.Context, policy config.Certifi
 	if previousFingerprint == "" {
 		operation = "issue"
 	}
-	logger := manager.logger.With(zap.String("certificate", policy.Name), zap.String("operation", operation))
+	logger := logging.FromContext(ctx, manager.logger).With(zap.String("certificate", policy.Name), zap.String("operation", operation))
 	processError := lego.Renew(ctx, manager.configuration.Lego.Binary, manager.configuration.Storage.Path, policy, logger, force)
 	if ctx.Err() != nil {
 		return ctx.Err()

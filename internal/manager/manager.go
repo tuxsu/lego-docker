@@ -13,6 +13,7 @@ import (
 	"lego-manager/internal/certificate"
 	"lego-manager/internal/config"
 	"lego-manager/internal/lego"
+	"lego-manager/internal/logging"
 	"lego-manager/internal/storage"
 )
 
@@ -57,6 +58,12 @@ func (manager *Manager) issue(ctx context.Context, name string, checkRenewal boo
 }
 
 func (manager *Manager) issueOne(ctx context.Context, policy config.Certificate, checkRenewal bool) (result error) {
+	operation := "issue"
+	if checkRenewal {
+		operation = "once"
+	}
+	ctx, _, finish := logging.Task(ctx, manager.logger, operation, policy.Name)
+	defer finish(&result)
 	return manager.operation(ctx, policy, "certificate", checkRenewal, func(ctx context.Context, previous *RetryState) error {
 		if previous != nil {
 			material := manager.nativeFingerprint(policy)
@@ -73,6 +80,7 @@ func (manager *Manager) issueOne(ctx context.Context, policy config.Certificate,
 }
 
 func (manager *Manager) issueLocked(ctx context.Context, policy config.Certificate, checkRenewal bool) error {
+	logger := logging.FromContext(ctx, manager.logger)
 	directory := filepath.Join(lego.NativePath(manager.configuration.Storage.Path, policy), "certificates")
 	store := certificate.NewStore(manager.configuration.Storage.Path, policy)
 	_, recoveryError := store.Recover(directory, time.Now())
@@ -80,7 +88,7 @@ func (manager *Manager) issueLocked(ctx context.Context, policy config.Certifica
 		if checkRenewal {
 			return manager.renewLocked(ctx, policy, false)
 		}
-		manager.logger.Info("certificate available", zap.String("certificate", policy.Name), zap.Bool("reused", true))
+		logger.Info("certificate available", zap.Bool("reused", true))
 		return nil
 	}
 	if errors.Is(recoveryError, certificate.ErrSchema) {

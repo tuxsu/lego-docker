@@ -10,6 +10,7 @@ import (
 	"go.uber.org/zap"
 
 	"lego-manager/internal/config"
+	"lego-manager/internal/logging"
 )
 
 func (manager *Manager) Daemon(ctx context.Context, name string, clock Clock) error {
@@ -31,6 +32,7 @@ func (manager *Manager) Daemon(ctx context.Context, name string, clock Clock) er
 			return fmt.Errorf("initialize schedule: %w", err)
 		}
 	}
+	defer manager.logger.Info("daemon stopped")
 	defer manager.startDeploymentReconcile(context.WithValue(ctx, daemonRunKey{}, daemonRun{reconcile: true}), name)()
 	var workers sync.WaitGroup
 	failures := make(chan error, len(plans))
@@ -51,7 +53,6 @@ func (manager *Manager) Daemon(ctx context.Context, name string, clock Clock) er
 	}
 	manager.logger.Info("daemon started", zap.Int("certificates", len(plans)))
 	workers.Wait()
-	manager.logger.Info("daemon stopped")
 	close(failures)
 	var result error
 	for err := range failures {
@@ -82,6 +83,8 @@ func (manager *Manager) certificateLoop(ctx context.Context, policy config.Certi
 			manager.logger.Error("read retry schedule failed", zap.String("certificate", policy.Name))
 			return err
 		}
+		logging.CronLogger(manager.logger).Info("next check planned", "certificate", policy.Name,
+			"operation", "schedule", "next_check", plan.NextCheck, "next_wake", next)
 		if err := clock.WaitUntil(ctx, next); err != nil || ctx.Err() != nil {
 			return nil
 		}
@@ -106,6 +109,14 @@ func (manager *Manager) daemonTask(ctx context.Context, name string, checkRenewa
 	result.checked = operationNow(ctx)
 	result.deployment = fmt.Errorf("deployment not attempted")
 	phase := "certificate"
+	logger := manager.logger
+	var finish func(*error)
+	defer func() {
+		if finish != nil {
+			err := errors.Join(result.certificate, result.deployment)
+			finish(&err)
+		}
+	}()
 	defer func() {
 		if recover() != nil {
 			err := fmt.Errorf("task panicked")
@@ -114,9 +125,10 @@ func (manager *Manager) daemonTask(ctx context.Context, name string, checkRenewa
 			} else {
 				result.deployment = err
 			}
-			manager.logger.Error("task panicked", zap.String("certificate", name), zap.String("phase", phase))
+			logger.Error("task panicked", zap.String("certificate", name), zap.String("phase", phase))
 		}
 	}()
+	ctx, logger, finish = logging.Task(ctx, logger, "daemon", name)
 	if ctx.Err() != nil {
 		result.certificate = ctx.Err()
 		return result
@@ -146,8 +158,8 @@ func (manager *Manager) daemonTask(ctx context.Context, name string, checkRenewa
 		result.deployment = ctx.Err()
 	}
 	if err := errors.Join(result.certificate, result.deployment); err != nil {
-		manager.logger.Error("daemon task failed", zap.String("certificate", name),
-			zap.Bool("certificate_failed", result.certificate != nil), zap.Bool("deployment_failed", result.deployment != nil))
+		logger.Error("daemon task failed", zap.String("certificate", name),
+			zap.Bool("certificate_failed", result.certificate != nil), zap.Bool("deployment_failed", result.deployment != nil), zap.Error(err))
 	}
 	return result
 }

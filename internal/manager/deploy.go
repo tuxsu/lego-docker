@@ -12,6 +12,7 @@ import (
 	"lego-manager/internal/deploy"
 	"lego-manager/internal/docker"
 	"lego-manager/internal/lego"
+	"lego-manager/internal/logging"
 )
 
 func (manager *Manager) Deploy(ctx context.Context, name string, force bool) (result error) {
@@ -39,10 +40,12 @@ func (manager *Manager) Deploy(ctx context.Context, name string, force bool) (re
 	return errors.Join(failures...)
 }
 
-func (manager *Manager) deployOne(ctx context.Context, policy config.Certificate, force bool) error {
+func (manager *Manager) deployOne(ctx context.Context, policy config.Certificate, force bool) (result error) {
+	ctx, _, finish := logging.Task(ctx, manager.logger, "deploy", policy.Name)
+	defer finish(&result)
 	return manager.operation(ctx, policy, "deployment", false, func(ctx context.Context, _ *RetryState) (result error) {
 		adapter, err := docker.New(manager.configuration.Docker.Host, manager.configuration.Docker.APITimeout,
-			manager.configuration.Docker.ExecTimeout, manager.logger.Named("docker"))
+			manager.configuration.Docker.ExecTimeout, logging.FromContext(ctx, manager.logger).Named("docker"))
 		if err != nil {
 			return permanent(&deploy.Error{Message: "initialize deployment Docker client failed", Cause: err})
 		}
@@ -52,6 +55,7 @@ func (manager *Manager) deployOne(ctx context.Context, policy config.Certificate
 }
 
 func (manager *Manager) deployLocked(ctx context.Context, adapter *docker.Client, policy config.Certificate, force bool) error {
+	logger := logging.FromContext(ctx, manager.logger)
 	stateDirectory := filepath.Join(manager.configuration.Storage.Path, "state", policy.Name)
 	if err := manager.inspectDeployments(stateDirectory, &CertificateStatus{}); err != nil {
 		return permanent(err)
@@ -65,7 +69,7 @@ func (manager *Manager) deployLocked(ctx context.Context, adapter *docker.Client
 		return err
 	}
 	if force {
-		return deploy.ApplyForced(ctx, adapter, manager.configuration.Storage.Path, policy, snapshot, manager.logger)
+		return deploy.ApplyForced(ctx, adapter, manager.configuration.Storage.Path, policy, snapshot, logger)
 	}
-	return deploy.Apply(ctx, adapter, manager.configuration.Storage.Path, policy, snapshot, manager.logger)
+	return deploy.Apply(ctx, adapter, manager.configuration.Storage.Path, policy, snapshot, logger)
 }

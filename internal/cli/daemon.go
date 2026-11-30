@@ -6,6 +6,7 @@ import (
 	"github.com/spf13/cobra"
 	"go.uber.org/zap"
 
+	"lego-manager/internal/config"
 	"lego-manager/internal/logging"
 	"lego-manager/internal/manager"
 )
@@ -22,12 +23,17 @@ func daemonCommand() *cobra.Command {
 			if noDeploy {
 				configuration.Docker.Enabled = false
 			}
-			logger, _, err := logging.New(configuration.Logging, command.OutOrStdout(), command.ErrOrStderr(), configuration.Secrets())
+			logger, level, err := logging.New(configuration.Logging, command.OutOrStdout(), command.ErrOrStderr(), configuration.Secrets())
 			if err != nil {
 				return err
 			}
+			stopControl := logging.WatchLevel(command.Context(), logger.Named("cli"), level, func() (string, error) {
+				return config.LoadLogLevel(command.Flag("config").Value.String(), command.Flag("log-level").Value.String())
+			}, nil)
+			defer stopControl()
 			name, _ := command.Flags().GetString("name")
 			operationError := manager.New(configuration, logger).Daemon(command.Context(), name, nil)
+			stopControl()
 			if operationError != nil {
 				logger.Named("cli").Error("daemon failed", zap.Error(operationError))
 			}

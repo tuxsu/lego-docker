@@ -13,9 +13,12 @@ import (
 	"path/filepath"
 	"time"
 
+	"go.uber.org/zap"
+
 	"lego-manager/internal/certificate"
 	"lego-manager/internal/config"
 	"lego-manager/internal/lego"
+	"lego-manager/internal/logging"
 	"lego-manager/internal/storage"
 )
 
@@ -244,6 +247,8 @@ func (manager *Manager) operation(ctx context.Context, policy config.Certificate
 	if err := storage.WriteJSON(path, state); err != nil {
 		return err
 	}
+	logger := logging.FromContext(ctx, manager.logger).With(zap.String("phase", phase), zap.Uint64("attempts", attempts))
+	logger.Info("retry attempt started")
 	defer func() {
 		panicked := recover()
 		if panicked != nil {
@@ -255,7 +260,11 @@ func (manager *Manager) operation(ctx context.Context, policy config.Certificate
 		} else {
 			state.Deployment = (*retry).Result
 		}
-		result = errors.Join(result, storage.WriteJSON(path, state))
+		saveError := storage.WriteJSON(path, state)
+		result = errors.Join(result, saveError)
+		logger.Info("retry attempt completed", zap.String("result", (*retry).Result),
+			zap.String("classification", (*retry).Classification), zap.Any("next_retry", (*retry).NextRetry),
+			zap.Bool("state_saved", saveError == nil))
 		if panicked != nil {
 			panic(panicked)
 		}
