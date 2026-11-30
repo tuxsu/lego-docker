@@ -14,7 +14,7 @@ s6 CMD signal forwarding does **not** include SIGHUP. For the supervised daemon,
 docker compose exec manager /usr/local/bin/manager-log-reload
 ```
 
-This executes `s6-svc -h /run/service/lego-manager`, which sends HUP to the actual supervised Manager. Ticket 10 supplies the Go log-level reload behavior. Sending HUP to PID 1 is not a substitute. The fixture acceptance checks actual HUP delivery without a PID change; real Manager reload acceptance must also check the logging contract.
+This executes `s6-svc -h /run/service/lego-manager`, which sends HUP to the actual supervised Manager. Ticket 10 supplies the Go log-level reload behavior. Sending HUP to PID 1 is not a substitute. The Linux acceptance checks fixture HUP delivery and actual Manager log-level reload after atomic configuration replacement, with the supervised PID unchanged in both cases.
 
 ## Mounts and local configuration
 
@@ -46,6 +46,6 @@ sh tests/image/linux-multiarch.sh lego-manager:ticket11
 ACCEPTANCE_PLATFORM=linux/amd64 sh tests/image/linux-acceptance.sh lego-manager:local
 ```
 
-The scripts build separate test images that replace Manager with a purpose-built lifecycle fixture, and an offline Manager image that replaces only Lego with a local certificate generator. The production image contains neither fixture. No ACME request is made. Checks cover exact once exit codes; daemon 0/78 termination; abnormal restart; configuration flag ordering; empty/spaced/apostrophe/newline/trailing-newline/metacharacter arguments; argv permissions; TERM/INT shutdown; child cleanup and PID-1 orphan reaping; HUP to the supervised PID; actual Manager help/version/config-78; certificate/account/state reuse across recreation; read-only mounts; and excluded runtime tools.
+The scripts build separate test images that replace Manager with a purpose-built lifecycle fixture, and an offline Manager image that replaces only Lego with a local certificate generator. The production image contains neither fixture. No ACME request is made. Checks cover exact once exit codes; daemon 0/78 termination; abnormal restart; configuration flag ordering; empty/spaced/apostrophe/newline/trailing-newline/metacharacter arguments; argv permissions; TERM/INT shutdown; child cleanup and PID-1 orphan reaping; the 35-second service kill deadline; HUP and actual Manager log-level reload with a stable PID; actual Manager help/version/config-78; actual Manager cancellation while Lego and its child are running; certificate/account/state reuse across recreation; read-only mounts; and excluded runtime tools.
 
 Host Go tests check the public configuration/CLI contracts, bundle contents, immutable build inputs, Compose mounts/budgets, and offline fixture certificate validity. They do not prove Linux process semantics. **No Docker build/run, daemon, WSL, Linux executable, real s6 lifecycle, or ACME call has been executed on the Windows implementation host.** Linux results remain unexecuted until the entrypoints run on the target hosts.
