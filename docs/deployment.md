@@ -1,6 +1,8 @@
 # Deploy existing certificates
 
 ```sh
+lego-manager --config /config/config.yaml once
+lego-manager --config /config/config.yaml deploy
 lego-manager --config /config/config.yaml deploy --force
 lego-manager --config /config/config.yaml deploy --force --name example
 lego-manager --config /config/config.yaml issue
@@ -13,15 +15,27 @@ an unknown name fails before Docker initialization. Only selected certificates
 with deployment targets need Docker. `docker.enabled: false` skips Docker
 initialization and access entirely.
 
-`issue` completes its issuance/recovery round, then deploys available certificates,
-even when another selected certificate failed issuance. Either round's failure
-causes a nonzero exit. `--no-deploy` skips the deployment round and all Docker
-initialization. Deployment failure does not invalidate the local certificate.
+`once` (also the default command), `issue` and `renew` complete their certificate
+round, then deploy available certificates, even when another selected certificate
+failed. Either round's failure causes a nonzero exit. `--no-deploy` skips the
+deployment round and all Docker initialization. Deployment failure does not
+invalidate the local certificate or trigger ACME.
 
-This ticket implements one copy-and-command round. Both ordinary and forced
-deployment currently attempt every selected target/container. Content-based
-skipping, remote drift checks and cache behavior belong to ticket 06; scheduler
-retries and backoff belong to ticket 07.
+Each command performs one round without Manager retry scheduling. Ordinary
+deployment skips copy and commands only when the previous record is `success`
+and all of these still match: target, container ID, inspected `StartedAt`, actual
+snapshot content fingerprint and effective deployment-rule fingerprint.
+Inspection failures cannot reuse a successful record. A skip preserves the
+successful record, its attempt count and timestamps. Changed material, rules,
+container identity or start time, and failed, uncertain, pending or missing
+records all require another attempt when a container is available.
+
+`deploy --force` bypasses the success comparison for all selected certificates;
+it never forces issuance or renewal. Discovery and inspection still run each
+round. This comparison does not detect someone editing files inside an otherwise
+unchanged running container. Remote drift checks and event-driven reconciliation
+belong to ticket 09; daemon scheduling and persistent retry backoff remain with
+tickets 07 and 08.
 
 Each target matches every running container satisfying all configured labels,
 including labels whose configured value is empty. The adapter negotiates the
@@ -81,6 +95,8 @@ The deep deployment Module's `deploy.Apply(ctx, adapter, root, policy, snapshot,
 logger) error` requires the caller to hold that certificate lock and to supply a
 validated snapshot. It owns discovery, container locks, copy, commands, partial
 failure isolation and state commit using the real Docker adapter.
+`deploy.ApplyForced` has the same arguments and bypasses only the successful
+record comparison.
 `docker.Client.List` may return partial results together with an error; callers
 must continue healthy entries and skip entries with `Container.InspectError`.
 
@@ -94,7 +110,8 @@ The snapshot fingerprint covers all five actual outputs, including private-key
 bytes. `success` is saved only after all files and commands complete. Missing
 matches use a target-only pending record. Each subsequent round replaces obsolete
 container records with the current discovery result and increments attempts for
-the same target/container pair. This bounds retained container history to the
+the same target/container pair when attempted, preserving skipped successes.
+This bounds retained container history to the
 current round. Corrupt JSON, trailing data and unsupported versions fail before
 remote writes; they are not silently reset.
 
@@ -119,3 +136,11 @@ WSL or production ACME. Linux acceptance must still verify UID/GID, permissions,
 read-only mounts and reliable local flock/rename/fsync semantics in real
 containers. Exec termination uncertainty and nontransactional copy remain part
 of the interface on Linux as well.
+
+The once/idempotency regressions additionally check bare and explicit `once`,
+fresh issuance followed by an unchanged check, renewal with deployment,
+`--no-deploy` and disabled Docker, policy changes, private-key encoding changes,
+all deployment-rule inputs, restart/rebuild, prior failed/uncertain/pending
+records, forced repeat, inspection failure, partial CLI failures and deployment
+recovery without another Lego call. Assertions use process invocations, SDK HTTP
+requests, copied bytes and the resulting secret-free records.

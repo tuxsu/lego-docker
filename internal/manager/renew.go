@@ -40,11 +40,21 @@ func (manager *Manager) Renew(ctx context.Context, name string, force bool) erro
 func (manager *Manager) renewOne(ctx context.Context, policy config.Certificate, force bool) (result error) {
 	ctx, cancel := context.WithTimeout(ctx, manager.configuration.Scheduler.Timeout)
 	defer cancel()
+	select {
+	case manager.slots <- struct{}{}:
+		defer func() { <-manager.slots }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 	release, err := storage.Lock(ctx, filepath.Join(manager.configuration.Storage.Path, "locks", policy.Name+".lock"))
 	if err != nil {
 		return err
 	}
 	defer func() { result = errors.Join(result, release()) }()
+	return manager.renewLocked(ctx, policy, force)
+}
+
+func (manager *Manager) renewLocked(ctx context.Context, policy config.Certificate, force bool) error {
 	directory := filepath.Join(lego.NativePath(manager.configuration.Storage.Path, policy), "certificates")
 	store := certificate.NewStore(manager.configuration.Storage.Path, policy)
 	existing, err := store.Inspect(directory, time.Now())

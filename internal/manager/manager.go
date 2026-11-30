@@ -30,6 +30,14 @@ func New(configuration *config.Config, logger *zap.Logger) *Manager {
 }
 
 func (manager *Manager) Issue(ctx context.Context, name string) error {
+	return manager.issue(ctx, name, false)
+}
+
+func (manager *Manager) Once(ctx context.Context, name string) error {
+	return manager.issue(ctx, name, true)
+}
+
+func (manager *Manager) issue(ctx context.Context, name string, checkRenewal bool) error {
 	found := name == ""
 	var failures []error
 	for _, policy := range manager.configuration.Certificates {
@@ -37,7 +45,7 @@ func (manager *Manager) Issue(ctx context.Context, name string) error {
 			continue
 		}
 		found = true
-		err := manager.issueOne(ctx, policy)
+		err := manager.issueOne(ctx, policy, checkRenewal)
 		if err != nil {
 			failures = append(failures, fmt.Errorf("certificate %s: %w", policy.Name, err))
 		}
@@ -48,9 +56,15 @@ func (manager *Manager) Issue(ctx context.Context, name string) error {
 	return errors.Join(failures...)
 }
 
-func (manager *Manager) issueOne(ctx context.Context, policy config.Certificate) (result error) {
+func (manager *Manager) issueOne(ctx context.Context, policy config.Certificate, checkRenewal bool) (result error) {
 	ctx, cancel := context.WithTimeout(ctx, manager.configuration.Scheduler.Timeout)
 	defer cancel()
+	select {
+	case manager.slots <- struct{}{}:
+		defer func() { <-manager.slots }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 	release, err := storage.Lock(ctx, filepath.Join(manager.configuration.Storage.Path, "locks", policy.Name+".lock"))
 	if err != nil {
 		return err
@@ -60,6 +74,9 @@ func (manager *Manager) issueOne(ctx context.Context, policy config.Certificate)
 	store := certificate.NewStore(manager.configuration.Storage.Path, policy)
 	_, recoveryError := store.Recover(directory, time.Now())
 	if recoveryError == nil {
+		if checkRenewal {
+			return manager.renewLocked(ctx, policy, false)
+		}
 		manager.logger.Info("certificate available", zap.String("certificate", policy.Name), zap.Bool("reused", true))
 		return nil
 	}

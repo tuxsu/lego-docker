@@ -39,14 +39,14 @@ func (manager *Manager) Deploy(ctx context.Context, name string, force bool) (re
 		if name != "" && policy.Name != name || len(policy.Deploy) == 0 {
 			continue
 		}
-		if err := manager.deployOne(ctx, adapter, policy); err != nil {
+		if err := manager.deployOne(ctx, adapter, policy, force); err != nil {
 			failures = append(failures, &deploy.Error{Message: "certificate " + policy.Name + " deployment failed", Cause: err})
 		}
 	}
 	return errors.Join(failures...)
 }
 
-func (manager *Manager) deployOne(ctx context.Context, adapter *docker.Client, policy config.Certificate) (result error) {
+func (manager *Manager) deployOne(ctx context.Context, adapter *docker.Client, policy config.Certificate, force bool) (result error) {
 	ctx, cancel := context.WithTimeout(ctx, manager.configuration.Scheduler.Timeout)
 	defer cancel()
 	select {
@@ -64,6 +64,9 @@ func (manager *Manager) deployOne(ctx context.Context, adapter *docker.Client, p
 	snapshot, err := certificate.NewStore(manager.configuration.Storage.Path, policy).Recover(directory, time.Now())
 	if err != nil {
 		return err
+	}
+	if force {
+		return deploy.ApplyForced(ctx, adapter, manager.configuration.Storage.Path, policy, snapshot, manager.logger)
 	}
 	return deploy.Apply(ctx, adapter, manager.configuration.Storage.Path, policy, snapshot, manager.logger)
 }

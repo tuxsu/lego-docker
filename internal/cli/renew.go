@@ -25,14 +25,15 @@ func renewCommand() *cobra.Command {
 				return err
 			}
 			noDeploy, _ := command.Flags().GetBool("no-deploy")
-			if !noDeploy && configuration.Docker.Enabled {
-				return fmt.Errorf("deployment integration is not available yet; use renew --no-deploy")
-			}
 			logger, _, err := logging.New(configuration.Logging, command.OutOrStdout(), command.ErrOrStderr(), configuration.Secrets())
 			if err != nil {
 				return err
 			}
-			operationError := manager.New(configuration, logger).Renew(command.Context(), name, force)
+			service := manager.New(configuration, logger)
+			operationError := service.Renew(command.Context(), name, force)
+			if !noDeploy {
+				operationError = errors.Join(operationError, service.Deploy(command.Context(), name, false))
+			}
 			if operationError != nil {
 				logger.Named("cli").Error("renew failed", zap.Error(operationError))
 			}

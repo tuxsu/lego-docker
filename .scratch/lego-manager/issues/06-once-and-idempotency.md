@@ -1,7 +1,7 @@
 # 06: 一次执行自动收敛，跳过无变化的部署
 
 Type: task
-Status: ready-for-agent
+Status: claimed
 Blocked by: 04, 05
 
 **What to build:** 无参数和 once 完成缺失申请、已有证书续期检查及按需部署；普通 deploy 在无变化时跳过重复复制和重载，选中对象的错误汇总为可靠退出结果。

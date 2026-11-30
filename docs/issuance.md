@@ -1,5 +1,35 @@
 # Certificate issuance and recovery
 
+## Run one convergence round
+
+```sh
+lego-manager --config /config/config.yaml
+lego-manager --config /config/config.yaml once
+lego-manager --config /config/config.yaml once --name example --no-deploy
+```
+
+No subcommand and `once` have the same behavior. For each selected certificate,
+Manager recovers usable data, issues when missing or when policy requires new
+material, and otherwise performs one ordinary Lego renewal check. A certificate
+issued in this round does not receive another renewal check in the same round.
+Matching account data and certificate resources are reused. Server and Key Type
+changes use their isolated native identities without forcing renewal.
+
+The certificate round finishes for all selected names before available snapshots
+are deployed. An independent certificate or deployment failure does not cancel
+the other selected work. Any failure produces a nonzero exit after this one
+round; Manager does not schedule or wait for long-term retries. Lego's own ARI
+and process behavior remain unchanged. Deployment failures never request a new
+certificate or imply `renew --force`.
+
+`--no-deploy` bypasses all Docker initialization for `once`, `issue` and `renew`.
+Disabling Docker in configuration has the same effect. Ordinary deployment skips
+unchanged successful target/container records, including reload commands. Use
+`deploy --force` to repeat deployment from existing material; see
+`docs/deployment.md` for the comparison and failure guarantees.
+
+## Initialize or recover without a renewal check
+
 Initialize the persistent data directory through Manager using the same effective
 configuration that later commands will use:
 
@@ -96,6 +126,11 @@ needed for the process-fixture suite.
 - `(*Manager).Issue(context.Context, name string) error` performs one selected
   issuance/recovery round. Empty name selects all. It owns per-certificate locks;
   aggregated errors preserve their underlying causes.
+- `(*Manager).Once(context.Context, name string) error` selects issuance/recovery
+  or ordinary renewal under the same lock, with at most one Lego invocation per
+  selected certificate. Like Issue and Renew, it performs the certificate round;
+  CLI then calls Deploy unless `--no-deploy` is set. These rounds acquire the
+  shared Manager concurrency slot before the certificate lock.
 - `(*Manager).Snapshot(context.Context, name string) (*certificate.Snapshot, error)`
   acquires the certificate lock and recovers a validated matching snapshot. Its
   owned byte buffers can be retained after the lock is released. Deployment owns
@@ -117,7 +152,10 @@ needed for the process-fixture suite.
 
 ## Renewal and configuration changes
 
-`renew [--name NAME] --no-deploy` checks existing certificates once. It refuses
+`renew [--name NAME]` checks existing certificates once, then deploys available
+snapshots even when another selected certificate's renewal fails. Unchanged
+successful deployments are skipped. `--no-deploy` suppresses Docker access.
+Renew refuses
 missing or structurally invalid native materials instead of initializing a
 certificate. `renew --force --name NAME --no-deploy` is the only CLI operation
 that requests `--renew-force`. Force without a name is rejected before any
@@ -136,7 +174,7 @@ unknown fields and inconsistent identity are refused before invoking Lego.
 Key Type changes use the existing isolated native identity to obtain matching
 materials, without forcing renewal of the old key. Renew permits this only when
 a validated existing certificate belongs to the configured Server. A Server
-change requires `issue`; another Server's saved certificate never qualifies for
+change requires `issue` or `once`; another Server's saved certificate never qualifies for
 renewal. Failed changes retain the previous valid standard outputs and recovery
 copy. A nonzero Lego exit is recoverable when different, matching, valid material
 was saved; a failure with unchanged old material remains an error. An export

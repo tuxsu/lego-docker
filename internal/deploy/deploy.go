@@ -48,6 +48,14 @@ func (err *Error) Error() string { return err.Message }
 func (err *Error) Unwrap() error { return err.Cause }
 
 func Apply(ctx context.Context, adapter *docker.Client, root string, policy config.Certificate, snapshot *certificate.Snapshot, logger *zap.Logger) error {
+	return apply(ctx, adapter, root, policy, snapshot, logger, false)
+}
+
+func ApplyForced(ctx context.Context, adapter *docker.Client, root string, policy config.Certificate, snapshot *certificate.Snapshot, logger *zap.Logger) error {
+	return apply(ctx, adapter, root, policy, snapshot, logger, true)
+}
+
+func apply(ctx context.Context, adapter *docker.Client, root string, policy config.Certificate, snapshot *certificate.Snapshot, logger *zap.Logger, force bool) error {
 	filename := filepath.Join(root, "state", policy.Name, "deployments.json")
 	previous := State{}
 	readError := storage.ReadJSON(filename, &previous)
@@ -81,6 +89,21 @@ func Apply(ctx context.Context, adapter *docker.Client, root string, policy conf
 		}
 		for _, container := range containers {
 			record := newRecord(previous, target.Name, container, snapshot, fingerprint)
+			if !force && container.InspectError == nil {
+				unchanged := false
+				for _, old := range previous.Records {
+					if old.Target == record.Target && old.Container == record.Container &&
+						old.StartedAt == record.StartedAt && old.Fingerprint == record.Fingerprint &&
+						old.RuleFingerprint == record.RuleFingerprint && old.Status == "success" {
+						record, unchanged = old, true
+						break
+					}
+				}
+				if unchanged {
+					state.Records = append(state.Records, record)
+					continue
+				}
+			}
 			err := applyContainer(ctx, adapter, root, target, container, snapshot)
 			if err == nil {
 				record.Status, record.DeployedAt = "success", time.Now().UTC()

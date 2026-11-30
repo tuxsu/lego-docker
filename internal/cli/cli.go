@@ -20,6 +20,11 @@ func NewCommand() *cobra.Command {
 		Use: "lego-manager", Short: "Manage and deploy TLS certificates with the official Lego CLI",
 		SilenceErrors: true, SilenceUsage: true, Args: noArguments,
 	}
+	once := onceCommand()
+	root.RunE = once.RunE
+	root.Flags().String("name", "", "Select one managed certificate")
+	root.Flags().Bool("no-deploy", false, "Skip all Docker initialization and access")
+	root.AddCommand(once)
 	root.SetFlagErrorFunc(func(_ *cobra.Command, _ error) error {
 		return fmt.Errorf("invalid command flag or value")
 	})
