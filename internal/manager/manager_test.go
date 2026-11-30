@@ -60,11 +60,16 @@ func TestMain(tests *testing.M) {
 
 func legoFixture() int {
 	arguments := os.Args[1:]
-	if len(arguments) == 0 || arguments[0] != "run" {
+	recovery := len(arguments) > 1 && arguments[0] == "accounts" && arguments[1] == "recover"
+	if len(arguments) == 0 || (arguments[0] != "run" && !recovery) {
 		return 21
 	}
 	options := make(map[string][]string)
-	for index := 1; index < len(arguments); index++ {
+	firstOption := 1
+	if recovery {
+		firstOption = 2
+	}
+	for index := firstOption; index < len(arguments); index++ {
 		name := arguments[index]
 		if name == "--accept-tos" || name == "--force-cert-domains" || name == "--renew-force" || name == "--eab" {
 			options[name] = []string{"true"}
@@ -75,6 +80,9 @@ func legoFixture() int {
 		}
 		index++
 		options[name] = append(options[name], arguments[index])
+	}
+	if recovery {
+		return accountRecoveryFixture(options, arguments)
 	}
 	if code := eabFixture(options); code != 0 {
 		return code
@@ -130,7 +138,7 @@ func legoFixture() int {
 			return 37
 		}
 		if os.WriteFile(filepath.Join(account, accountID+".key"), key, 0600) != nil ||
-			os.WriteFile(accountFile, []byte(`{"email":"`+options["--email"][0]+`","accountID":"`+accountID+`","registration":{"uri":"https://fixture.invalid/account/1"}}`), 0600) != nil {
+			os.WriteFile(accountFile, fixtureAccountRecord(options), 0600) != nil {
 			return 37
 		}
 		registrations, err := os.OpenFile(trace+".registrations", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)

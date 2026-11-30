@@ -52,7 +52,7 @@ func run(ctx context.Context, binary, dataDirectory string, policy config.Certif
 		return err
 	}
 	defer func() { result = errors.Join(result, release()) }()
-	if err := prepareAccount(dataDirectory, directory, policy); err != nil {
+	if err := prepareAccount(ctx, binary, dataDirectory, directory, policy, logger); err != nil {
 		return err
 	}
 	executable, err := os.Executable()
@@ -78,8 +78,16 @@ func run(ctx context.Context, binary, dataDirectory string, policy config.Certif
 		arguments = append(arguments, "--renew-force")
 	}
 	arguments = appendEAB(arguments, policy.EAB())
+	if err := execute(ctx, binary, dataDirectory, policy, logger, arguments, ""); err != nil {
+		return err
+	}
+	return validateAccount(directory, policy)
+}
+
+func execute(ctx context.Context, binary, dataDirectory string, policy config.Certificate, logger *zap.Logger, arguments []string, input string) error {
 	command := exec.CommandContext(ctx, binary, arguments...)
 	command.Env = environment(dataDirectory, policy)
+	command.Stdin = strings.NewReader(input)
 	command.WaitDelay = 2 * time.Second
 	start, cleanup, err := configureProcess(command)
 	if err != nil {
@@ -105,7 +113,7 @@ func run(ctx context.Context, binary, dataDirectory string, policy config.Certif
 		}
 		return errors.Join(fmt.Errorf("Lego process could not complete: %w", waitErr), closeErr)
 	}
-	return errors.Join(ctx.Err(), closeErr, validateAccount(directory, policy))
+	return errors.Join(ctx.Err(), closeErr)
 }
 
 func environment(dataDirectory string, policy config.Certificate) []string {

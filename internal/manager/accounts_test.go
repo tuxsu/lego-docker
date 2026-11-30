@@ -77,7 +77,7 @@ func TestAccountIdentityChangesIsolateRegistration(test *testing.T) {
 }
 
 func TestUsedAccountFaultNeverSilentlyRegistersAgain(test *testing.T) {
-	for _, fault := range []string{"missing JSON", "invalid JSON", "missing key", "invalid key", "missing registration", "invalid registration", "wrong identity", "missing marker", "missing account directory and marker", "future state"} {
+	for _, fault := range []string{"missing key", "invalid key", "invalid registration", "wrong identity", "missing marker", "invalid marker", "missing account directory and marker", "future state"} {
 		test.Run(fault, func(test *testing.T) {
 			filename, dataDirectory, trace := fixtureConfig(test)
 			configuration, err := config.Load(filename, config.Overrides{})
@@ -98,24 +98,18 @@ func TestUsedAccountFaultNeverSilentlyRegistersAgain(test *testing.T) {
 			keyPath := filepath.Join(filepath.Dir(recordPath), filepath.Base(root)+".key")
 			originalRecord, _ := os.ReadFile(recordPath)
 			switch fault {
-			case "missing JSON":
-				err = os.Remove(recordPath)
-			case "invalid JSON":
-				err = os.WriteFile(recordPath, []byte("{broken"), 0600)
 			case "missing key":
 				err = os.Remove(keyPath)
 			case "invalid key":
 				err = os.WriteFile(keyPath, []byte("invalid-private-key"), 0600)
-			case "missing registration", "invalid registration", "wrong identity":
+			case "invalid registration", "wrong identity":
 				var record map[string]any
 				if err := json.Unmarshal(originalRecord, &record); err != nil {
 					test.Fatal(err)
 				}
 				switch fault {
-				case "missing registration":
-					record["registration"] = nil
 				case "invalid registration":
-					record["registration"] = map[string]string{"uri": "/relative-account"}
+					record["registration"] = map[string]string{"accountURL": "/relative-account", "status": "valid"}
 				case "wrong identity":
 					record["email"] = "different@example.com"
 				}
@@ -123,6 +117,8 @@ func TestUsedAccountFaultNeverSilentlyRegistersAgain(test *testing.T) {
 				err = os.WriteFile(recordPath, data, 0600)
 			case "missing marker":
 				err = os.Remove(statePath)
+			case "invalid marker":
+				err = os.WriteFile(statePath, []byte("{broken"), 0600)
 			case "missing account directory and marker":
 				err = errors.Join(os.RemoveAll(filepath.Join(root, "accounts")), os.Remove(statePath))
 			case "future state":

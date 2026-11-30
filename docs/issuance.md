@@ -70,11 +70,43 @@ independent certificate keys while sharing one account key.
 Manager writes `<data>/state/accounts/<account-id>.json` before the first child
 process. This usage record survives loss of the native directory. An existing
 record, account directory or saved native certificate resources prevent missing,
-invalid or unregistered account files from being treated as a fresh account. Ordinary issuance refuses these
-states and preserves diagnostic material; restoring the original account is
-handled by the account-recovery workflow. Keep this whole native directory,
+invalid or unregistered account files from being treated as a fresh account.
+Keep this whole native directory,
 including accounts and resources, and the state directory on persistent storage. Do not initialize
 a separate default-domain-named certificate and expect discovery automatically.
+
+Before an issuance or renewal check, the shared account lock protects these
+account transitions:
+
+| Existing evidence | Action |
+| --- | --- |
+| No usage record, account files or certificate resources | Write the first-use record, then allow ordinary registration |
+| Matching usage record, account identity, valid registration and valid key | Reuse the account |
+| Matching usage record and valid original key, with missing or syntactically damaged JSON or missing registration | Recover the same account using the official CLI |
+| Missing/damaged key, conflicting account identity, invalid registration URL/status, damaged/missing usage evidence or unknown schema | Refuse; restore the original backup or explicitly select a new CA identity |
+
+Recovery calls `lego accounts recover --path <recovery-root> --server <server>
+--email <email> --account-id <id> --private-key <original-key>`. The fixed version
+requires interactive confirmation and does not accept `--accept-tos` here;
+Manager supplies exactly `Y\n` on a bounded stdin stream. It never constructs an
+ACME registration request or supplies a replacement key. Recovery uses
+`<native-root>/.account-recovery/<account-id>/`, rather than writing through the
+original account directory. Manager validates the official account fields
+(`id`, `email`, `server`, `registration.accountURL`, `registration.status`) and
+the recovered key's public identity before atomically replacing only
+`account.json`. The original key bytes remain unchanged. Before replacing a
+damaged record, Manager retains one `account.json.recovery` evidence file.
+The recovery workspace contains private-key material and needs the same backup
+and access protection as the rest of the native root; it is one bounded workspace,
+not an account history.
+
+An interrupted or nonzero recovery is assessed from actual validated files.
+A complete recovery workspace matching the original key can be promoted on
+retry without another recovery request. Failure retains original and staged
+evidence and leaves existing certificate snapshots available. Account repair
+runs only at the existing Lego execution boundary; snapshot reads and deployment
+do not register or repair accounts. An account failure does not prevent another
+CA's task or deployment of a certificate matching the selected CA.
 
 Manager validates actual PEM material, independent of Lego resource JSON or Hook
 success. Matching valid material is reused before invoking Lego. Missing or
