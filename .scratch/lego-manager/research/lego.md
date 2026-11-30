@@ -73,6 +73,7 @@ Lego 先保存证书文件，再运行 Deploy Hook；Hook 失败会返回错误�
 - `renewProcessor.hasChanged` 只比较 Profile；相同 SAN 的 Key Type 改变不会自动绕过续期时间检查。实现必须使新 Key Type 成为独立的当前原生身份，或以不隐式设置 renew-force 的明确初始化策略处理，同时保留旧有效标准材料。
 - `certificate.Resource` 的持久字段为 id、domains、keyType、preferredChain、profile、certUrl、certStableUrl；Certificate、PrivateKey、IssuerCertificate、CSR 都是 `json:"-"`。恢复资源如有必要，只能根据已验证材料及可信身份生成最小字段，不能声称恢复未知 ACME URL。
 - 原生 Save 顺序为证书、issuer、key、资源 JSON，然后 Hook。任何部分失败都需要重新检查完整匹配材料；原生文件不能被视为事务发布。
+- 参数还接受 `LEGO_RENEW_FORCE`、`LEGO_RENEW_DAYS`、`LEGO_CERT_NAME` 等环境变量。Manager 构造子进程环境时必须过滤会改变 CLI 行为的继承环境，避免普通检查被外部 `LEGO_RENEW_FORCE=true` 变成强制续期；Provider 凭据通过明确的证书配置注入。
 
 补充来源：
 
@@ -80,3 +81,9 @@ Lego 先保存证书文件，再运行 Deploy Hook；Hook 失败会返回错误�
 - https://raw.githubusercontent.com/go-acme/lego/v5.8.2/cmd/internal/storage/storage_certificates_reader.go
 - https://raw.githubusercontent.com/go-acme/lego/v5.8.2/cmd/internal/storage/storage_certificates_writer.go
 - https://raw.githubusercontent.com/go-acme/lego/v5.8.2/certificate/certificates.go
+
+## 官方 Windows 二进制核对
+
+已从官方 Release 下载 `lego_v5.8.2_windows_amd64.zip`，并与同一版本官方 `lego_5.8.2_checksums.txt` 核对，SHA256 为 `56034ce9625107393068ccc738900fd6fe82b253ca468410d5a161681f121938`。制品位于仓库外 `E:/lego-cli-verification`。
+
+实际执行 `lego.exe --version` 输出 `lego version 5.8.2 windows/amd64`；实际执行 `lego.exe run --help` 确认本笔记列出的参数及 `LEGO_*` 环境来源。没有执行签发、续期、DNS 或 Docker 操作。这只能证明当前 Windows 制品的版本及命令行表面，不能代替 Linux 镜像运行或 ACME 集成验收。
