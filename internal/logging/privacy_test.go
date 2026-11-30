@@ -2,12 +2,30 @@ package logging_test
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"strings"
 	"testing"
 
+	"go.uber.org/zap"
+
 	"lego-manager/internal/logging"
 )
+
+func TestCorePrivateBlocksRequireMatchingEnd(t *testing.T) {
+	block := "before block -----BEGIN RSA PRIVATE KEY-----\nprivate-body-one\n" +
+		"-----END EC PRIVATE KEY-----\nprivate-body-two\n-----END RSA PRIVATE KEY----- after block"
+	var output bytes.Buffer
+	logger, _, err := logging.New(options(), &output, io.Discard, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logger.Named(block).With(zap.String("context", block)).Info(block, zap.Error(errors.New(block)))
+	if strings.Contains(output.String(), "private-body") ||
+		!strings.Contains(output.String(), "before block") || !strings.Contains(output.String(), "after block") {
+		t.Fatalf("Core private block leaked or ordinary context was lost: %s", output.String())
+	}
+}
 
 func TestStreamPrivateBlocksAcrossWrites(t *testing.T) {
 	for _, ending := range []string{"-----END PRIVATE KEY-----\nafter block\n", ""} {

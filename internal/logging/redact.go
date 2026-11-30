@@ -16,9 +16,9 @@ import (
 const redacted = "[REDACTED]"
 
 var sensitiveKey = regexp.MustCompile(`(?i)(password|passwd|secret|token|authorization|private.?key|api.?key|credential)`)
-var privatePEM = regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)`)
-var urlCredentials = regexp.MustCompile(`(https?://)[^\s/@]+(?::[^\s/@]*)?@`)
-var urlQuery = regexp.MustCompile(`(https?://[^\s?]+)\?[^\s]*`)
+var privatePatterns = streamPatterns(nil)
+var urlCredentials = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^\s/@]+(?::[^\s/@]*)?@`)
+var urlQuery = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://[^\s?]+)\?[^\s]*`)
 var assignments = regexp.MustCompile(`(?i)((?:password|passwd|secret|token|authorization|api[_-]?key|credential)\s*[:=]\s*)[^\s,;]+`)
 var bearer = regexp.MustCompile(`(?i)\bBearer\s+[^\s,;]+`)
 
@@ -34,12 +34,21 @@ func newRedactor(secrets []string) *redactor {
 }
 
 func (redactor *redactor) text(value string) string {
+	if strings.Contains(value, pemBegin) {
+		filter := streamRedactor{root: privatePatterns}
+		var output strings.Builder
+		emit := func(character byte) { _ = output.WriteByte(character) }
+		for index := range len(value) {
+			filter.write(value[index], emit)
+		}
+		filter.close(emit)
+		value = output.String()
+	}
 	for _, secret := range redactor.values {
 		if secret != "" {
 			value = strings.ReplaceAll(value, secret, redacted)
 		}
 	}
-	value = privatePEM.ReplaceAllString(value, redacted)
 	value = urlCredentials.ReplaceAllString(value, "${1}"+redacted+"@")
 	value = urlQuery.ReplaceAllString(value, "${1}?"+redacted)
 	value = assignments.ReplaceAllString(value, "${1}"+redacted)

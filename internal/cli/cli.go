@@ -154,7 +154,16 @@ func Execute(ctx context.Context, arguments []string, stdout, stderr io.Writer) 
 	case code := <-done:
 		return code
 	case <-timer.C:
-		_, _ = fmt.Fprintln(stderr, "error: shutdown exceeded 30s; unfinished work was not flushed")
+		reported := make(chan struct{})
+		go func() {
+			_, _ = fmt.Fprintln(stderr, "error: shutdown exceeded 30s; unfinished work was not flushed")
+			close(reported)
+		}()
+		timer.Reset(100 * time.Millisecond)
+		select {
+		case <-reported:
+		case <-timer.C:
+		}
 		return 1
 	}
 }

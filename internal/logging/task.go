@@ -11,7 +11,12 @@ import (
 type taskLoggerKey struct{}
 
 func Task(ctx context.Context, logger *zap.Logger, operation, certificate string) (context.Context, *zap.Logger, func(*error)) {
-	logger = logger.With(zap.String("task_id", rand.Text()), zap.String("operation", operation), zap.String("certificate", certificate))
+	if parent, ok := ctx.Value(taskLoggerKey{}).(*zap.Logger); ok {
+		logger = parent
+	} else {
+		logger = logger.With(zap.String("task_id", rand.Text()))
+	}
+	logger = logger.With(zap.String("operation", operation), zap.String("certificate", certificate))
 	started := time.Now()
 	logger.Info("task started")
 	return context.WithValue(ctx, taskLoggerKey{}, logger), logger, func(result *error) {

@@ -89,6 +89,14 @@ func (manager *Manager) daemonTask(ctx context.Context, name string, checkRenewa
 	result.checked = time.Now()
 	result.deployment = fmt.Errorf("deployment not attempted")
 	phase := "certificate"
+	logger := manager.logger
+	var finish func(*error)
+	defer func() {
+		if finish != nil {
+			err := errors.Join(result.certificate, result.deployment)
+			finish(&err)
+		}
+	}()
 	defer func() {
 		if recover() != nil {
 			err := fmt.Errorf("task panicked")
@@ -97,9 +105,10 @@ func (manager *Manager) daemonTask(ctx context.Context, name string, checkRenewa
 			} else {
 				result.deployment = err
 			}
-			manager.logger.Error("task panicked", zap.String("certificate", name), zap.String("phase", phase))
+			logger.Error("task panicked", zap.String("certificate", name), zap.String("phase", phase))
 		}
 	}()
+	ctx, logger, finish = logging.Task(ctx, logger, "daemon", name)
 	if ctx.Err() != nil {
 		result.certificate = ctx.Err()
 		return result
@@ -116,7 +125,7 @@ func (manager *Manager) daemonTask(ctx context.Context, name string, checkRenewa
 		result.deployment = ctx.Err()
 	}
 	if err := errors.Join(result.certificate, result.deployment); err != nil {
-		manager.logger.Error("daemon task failed", zap.String("certificate", name),
+		logger.Error("daemon task failed", zap.String("certificate", name),
 			zap.Bool("certificate_failed", result.certificate != nil), zap.Bool("deployment_failed", result.deployment != nil), zap.Error(err))
 	}
 	return result

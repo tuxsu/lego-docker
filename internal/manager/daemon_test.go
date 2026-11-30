@@ -20,6 +20,7 @@ import (
 
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
 	"go.yaml.in/yaml/v3"
 
 	"lego-manager/internal/cli"
@@ -486,12 +487,18 @@ func TestDaemonPanicReleasesLocksAndRunsNextCheck(test *testing.T) {
 	configuration.Certificates[0].Env["FIXTURE_MODE"] = "renew-skip"
 	configuration.Scheduler.RunOnStart = false
 	core := &panicOnceCore{Core: zapcore.NewNopCore()}
-	service := manager.New(configuration, zap.New(core))
+	captured, observed := observer.New(zap.DebugLevel)
+	service := manager.New(configuration, zap.New(zapcore.NewTee(core, captured)))
 	clock := newClock()
 	startDaemon(test, service, clock, "example")
 	request := clock.next(test)
 	if !core.panicked.Load() {
 		test.Fatal("fixture did not exercise panic recovery")
+	}
+	panics := observed.FilterMessage("task panicked").All()
+	if len(panics) != 1 || panics[0].ContextMap()["task_id"] == nil ||
+		panics[0].ContextMap()["operation"] != "daemon" || panics[0].ContextMap()["certificate"] != "example" {
+		test.Fatalf("panic recovery lost task context: %v", panics)
 	}
 	statuses, err := service.Status(context.Background(), "example")
 	if err != nil || statuses[0].Schedule.Last.Certificate != "failed" || statuses[0].Schedule.Last.Deployment != "failed" {

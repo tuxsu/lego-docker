@@ -99,7 +99,9 @@ func TestEncodingSettingsAndCoreCheckScrubAllContext(t *testing.T) {
 			level.SetLevel(zap.DebugLevel)
 			checked := child.Check(zap.ErrorLevel, "message known-secret")
 			checked.Write(zap.Error(errors.New("error known-secret")), zap.ByteString("bytes", []byte("known-secret")),
-				zap.String("url", "https://user:pass@host.test/path?secret=unknown"))
+				zap.String("url", "https://user:pass@host.test/path?secret=unknown"),
+				zap.String("docker_host", "tcp://user:pass@host.test:2376"),
+				zap.String("ssh_host", "ssh://user:pass@host.test/path?secret=unknown"))
 			var entry map[string]any
 			if err := json.Unmarshal(output.Bytes(), &entry); err != nil {
 				t.Fatal(err)

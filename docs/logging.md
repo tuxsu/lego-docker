@@ -7,6 +7,8 @@ add `task_id`, `certificate` and `operation`. Task start/completion records incl
 `exit_code`. Deployment records add `target` and `container`, and command output
 adds `stream` (`stdout` or `stderr`). Command position is `command`, never argv.
 Scheduler and retry records describe their next planned time and attempt.
+One daemon attempt shares its task ID across certificate/deployment phases and
+panic recovery; separate attempts receive new IDs.
 
 Business logs go to stdout and Zap's own write diagnostics go to stderr. `status`
 reserves stdout for its text/JSON result, so its diagnostics use stderr.
@@ -84,7 +86,8 @@ line truncation. Complete known values can span writes, lines, the configured
 line boundary, or the stream budget. A PEM BEGIN block is withheld until its
 matching END header, including fragmented headers and unclosed blocks. A
 mismatched END does not expose the remaining body. For safety, the stream
-adapter also suppresses public PEM blocks. Malformed/overlong PEM headers
+The same conservative parser protects Core messages/fields and stream adapters,
+including mismatched END markers; it also suppresses public PEM blocks. Malformed/overlong PEM headers
 (more than 128 header bytes) suppress the rest of that stream.
 
 Each stream has a 64 KiB sanitized payload budget, charging at least 256 bytes
@@ -121,8 +124,9 @@ Other output, internal-diagnostic write/short-write, and Sync failures remain
 observable through the returned safe error chain.
 
 The entry lifecycle gives cancellation a 30-second cleanup budget. Normal
-completion flushes after work stops. If work/output remains blocked, it emits a
-static stderr timeout diagnostic and returns exit 1; main then exits without
+completion flushes after work stops. If work/output remains blocked, it attempts a
+static stderr timeout diagnostic for at most another 100 ms and returns exit 1;
+even blocked stderr cannot hold the entry indefinitely. Main then exits without
 claiming the unfinished work was flushed. Configure the supervisor/container
 grace period to exceed that budget. This is a last-resort bound, not proof that
 a remote Docker Exec process stopped.
@@ -140,7 +144,7 @@ On Linux, `TestProductionSIGHUPReloadsOnlyLevelWithPrecedence` builds the real
 main, exercises HUP, atomic replacement, priority, invalid reload retention and
 graceful TERM with a Lego fixture. `TestProductionShutdownDeadlineWithBlockedOutput`
 fills a real stdout pipe and verifies the real main exits 1 around 30 seconds.
-The CLI blocked-writer test exercises the same deadline on Windows and verifies
-that `Sync` does not race unfinished work. Observer tests cover Cron/control/task
-context; real encoders and fixture process/SDK HTTP tests cover privacy and
+The CLI blocked-writer tests exercise the deadline on Windows with stdout or both
+streams blocked and verify that `Sync` does not race unfinished work. Observer
+tests cover Cron/control/task context; real encoders and fixture process/SDK HTTP tests cover privacy and
 stream behavior. Linux test-binary cross-compilation is not execution evidence.
