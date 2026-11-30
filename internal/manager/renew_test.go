@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"go.uber.org/zap"
+
 	"lego-manager/internal/certificate"
 	"lego-manager/internal/cli"
 	"lego-manager/internal/config"
@@ -363,6 +365,9 @@ func TestExpiredMaterialCanBeInspectedAndRenewed(test *testing.T) {
 		test.Fatal(err)
 	}
 	policy := configuration.Certificates[0]
+	if err := lego.Run(context.Background(), configuration.Lego.Binary, dataDirectory, policy, zap.NewNop()); err != nil {
+		test.Fatal(err)
+	}
 	directory := filepath.Join(lego.NativePath(dataDirectory, policy), "certificates")
 	if err := os.MkdirAll(directory, 0700); err != nil {
 		test.Fatal(err)
@@ -374,7 +379,7 @@ func TestExpiredMaterialCanBeInspectedAndRenewed(test *testing.T) {
 	if err != nil {
 		test.Fatal(err)
 	}
-	for suffix, data := range map[string][]byte{".crt": append(certificatePEM, issuerPEM...), ".key": privatePEM} {
+	for suffix, data := range map[string][]byte{".crt": append(certificatePEM, issuerPEM...), ".issuer.crt": issuerPEM, ".key": privatePEM} {
 		if err := os.WriteFile(filepath.Join(directory, certificate.NativeName(policy.Name, policy.KeyType)+suffix), data, 0600); err != nil {
 			test.Fatal(err)
 		}
@@ -384,7 +389,7 @@ func TestExpiredMaterialCanBeInspectedAndRenewed(test *testing.T) {
 	if err != nil || len(statuses) != 1 || statuses[0].State != "expired" || statuses[0].Fingerprint == "" {
 		test.Fatalf("expired material not inspectable: %+v %v", statuses, err)
 	}
-	if _, err := os.Stat(trace); !os.IsNotExist(err) {
+	if calls, _ := os.ReadFile(trace); string(calls) != "x" {
 		test.Fatal("inspection invoked Lego")
 	}
 	if _, err := operation.Snapshot(context.Background(), "example"); err == nil {
