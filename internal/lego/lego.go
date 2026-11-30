@@ -43,6 +43,13 @@ func Renew(ctx context.Context, binary, dataDirectory string, policy config.Cert
 }
 
 func run(ctx context.Context, binary, dataDirectory string, policy config.Certificate, logger *zap.Logger, force bool) (result error) {
+	executable, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	if strings.ContainsAny(executable, " \t\r\n") {
+		return fmt.Errorf("Lego deploy-hook requires a Manager executable path without whitespace")
+	}
 	directory := NativePath(dataDirectory, policy)
 	if err := storage.EnsureDir(directory); err != nil {
 		return err
@@ -52,15 +59,9 @@ func run(ctx context.Context, binary, dataDirectory string, policy config.Certif
 		return err
 	}
 	defer func() { result = errors.Join(result, release()) }()
-	if err := prepareAccount(ctx, binary, dataDirectory, directory, policy, logger); err != nil {
-		return err
-	}
-	executable, err := os.Executable()
+	firstUse, err := prepareAccount(ctx, binary, dataDirectory, directory, policy, logger)
 	if err != nil {
 		return err
-	}
-	if strings.ContainsAny(executable, " \t\r\n") {
-		return fmt.Errorf("Lego deploy-hook requires a Manager executable path without whitespace")
 	}
 	arguments := []string{
 		"run", "--path", directory, "--server", policy.AccountIdentity().Server(), "--email", policy.AccountIdentity().Email(),
@@ -78,42 +79,46 @@ func run(ctx context.Context, binary, dataDirectory string, policy config.Certif
 		arguments = append(arguments, "--renew-force")
 	}
 	arguments = appendEAB(arguments, policy.EAB())
-	if err := execute(ctx, binary, dataDirectory, policy, logger, arguments, ""); err != nil {
+	started, err := execute(ctx, binary, dataDirectory, policy, logger, arguments, "")
+	if err != nil {
+		if firstUse && !started {
+			err = errors.Join(err, os.Remove(filepath.Join(dataDirectory, "state", "accounts", filepath.Base(directory)+".json")))
+		}
 		return err
 	}
 	return validateAccount(directory, policy)
 }
 
-func execute(ctx context.Context, binary, dataDirectory string, policy config.Certificate, logger *zap.Logger, arguments []string, input string) error {
+func execute(ctx context.Context, binary, dataDirectory string, policy config.Certificate, logger *zap.Logger, arguments []string, input string) (bool, error) {
 	command := exec.CommandContext(ctx, binary, arguments...)
 	command.Env = environment(dataDirectory, policy)
 	command.Stdin = strings.NewReader(input)
 	command.WaitDelay = 2 * time.Second
 	start, cleanup, err := configureProcess(command)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer cleanup()
 	stdout := logging.NewLineWriter(logger, "stdout")
 	stderr := logging.NewLineWriter(logger, "stderr")
 	command.Stdout, command.Stderr = stdout, stderr
 	if err := start(); err != nil {
-		return errors.Join(fmt.Errorf("start Lego process: %w", err), stdout.Close(), stderr.Close())
+		return command.Process != nil, errors.Join(fmt.Errorf("start Lego process: %w", err), stdout.Close(), stderr.Close())
 	}
 	waitErr := command.Wait()
 	closeErr := errors.Join(stdout.Close(), stderr.Close())
 	logger.Info("Lego process completed", zap.Int("exit_code", command.ProcessState.ExitCode()))
 	if waitErr != nil {
 		if ctx.Err() != nil {
-			return errors.Join(ctx.Err(), closeErr)
+			return true, errors.Join(ctx.Err(), closeErr)
 		}
 		var exit *exec.ExitError
 		if errors.As(waitErr, &exit) {
-			return errors.Join(fmt.Errorf("Lego exited with code %d: %w", exit.ExitCode(), waitErr), closeErr)
+			return true, errors.Join(fmt.Errorf("Lego exited with code %d: %w", exit.ExitCode(), waitErr), closeErr)
 		}
-		return errors.Join(fmt.Errorf("Lego process could not complete: %w", waitErr), closeErr)
+		return true, errors.Join(fmt.Errorf("Lego process could not complete: %w", waitErr), closeErr)
 	}
-	return errors.Join(ctx.Err(), closeErr)
+	return true, errors.Join(ctx.Err(), closeErr)
 }
 
 func environment(dataDirectory string, policy config.Certificate) []string {

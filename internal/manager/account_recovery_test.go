@@ -268,12 +268,19 @@ func accountRecoverySetup(test *testing.T) (*config.Config, string, string, stri
 }
 
 func TestSharedAccountRecoveryPreservesOriginalIdentityAndKey(test *testing.T) {
-	for _, fault := range []string{"missing record", "missing registration", "damaged record", "normalized key", "saved recovery then error"} {
+	for _, fault := range []string{"missing record", "missing registration", "damaged record", "empty record", "whitespace record", "normalized key", "saved recovery then error"} {
 		test.Run(fault, func(test *testing.T) {
 			configuration, trace, path, keyPath, originalKey := accountRecoverySetup(test)
 			var damaged []byte
-			if fault == "damaged record" {
-				damaged = []byte("{broken")
+			if fault == "damaged record" || fault == "empty record" || fault == "whitespace record" {
+				switch fault {
+				case "damaged record":
+					damaged = []byte("{broken")
+				case "empty record":
+					damaged = []byte{}
+				case "whitespace record":
+					damaged = []byte(" \t\r\n")
+				}
 				if err := os.WriteFile(path, damaged, 0600); err != nil {
 					test.Fatal(err)
 				}

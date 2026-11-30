@@ -127,6 +127,9 @@ func legoFixture() int {
 	if err := os.WriteFile(trace+".args", []byte(strings.Join(arguments, "\n")), 0600); err != nil {
 		return 25
 	}
+	if os.Getenv("FIXTURE_MODE") == "fail-before-account" {
+		return 31
+	}
 	server, err := url.Parse(options["--server"][0])
 	if err != nil {
 		return 37

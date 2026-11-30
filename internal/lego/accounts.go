@@ -38,55 +38,55 @@ type accountRecord struct {
 	} `json:"registration"`
 }
 
-func prepareAccount(ctx context.Context, binary, dataDirectory, directory string, policy config.Certificate, logger *zap.Logger) error {
+func prepareAccount(ctx context.Context, binary, dataDirectory, directory string, policy config.Certificate, logger *zap.Logger) (bool, error) {
 	path := filepath.Join(dataDirectory, "state", "accounts", filepath.Base(directory)+".json")
 	var state accountState
 	err := storage.ReadJSON(path, &state)
 	if err == nil {
 		if state.SchemaVersion != 1 || state.CA != certificate.SelectedCA(policy) {
-			return fmt.Errorf("account state identity or schema is unsupported; restore its backup")
+			return false, fmt.Errorf("account state identity or schema is unsupported; restore its backup")
 		}
 		account, err := accountDirectory(directory, policy)
 		if err != nil {
-			return err
+			return false, err
 		}
 		key, err := readAccountKey(filepath.Join(account, filepath.Base(directory)+".key"))
 		if err != nil {
-			return err
+			return false, err
 		}
 		var record accountRecord
 		err = storage.ReadJSON(filepath.Join(account, "account.json"), &record)
 		var syntaxError *json.SyntaxError
-		if errors.Is(err, os.ErrNotExist) || errors.As(err, &syntaxError) || errors.Is(err, io.ErrUnexpectedEOF) {
-			return recoverAccount(ctx, binary, dataDirectory, directory, policy, logger, key)
+		if errors.Is(err, os.ErrNotExist) || errors.As(err, &syntaxError) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) {
+			return false, recoverAccount(ctx, binary, dataDirectory, directory, policy, logger, key)
 		}
 		if err != nil {
-			return fmt.Errorf("shared account record is damaged; restore its original backup or explicitly select a new CA identity: %w", err)
+			return false, fmt.Errorf("shared account record is damaged; restore its original backup or explicitly select a new CA identity: %w", err)
 		}
 		if err := validateAccountIdentity(record, policy); err != nil {
-			return err
+			return false, err
 		}
 		if record.Registration == nil || record.Registration.URL == "" || record.Registration.Status == "" {
-			return recoverAccount(ctx, binary, dataDirectory, directory, policy, logger, key)
+			return false, recoverAccount(ctx, binary, dataDirectory, directory, policy, logger, key)
 		}
-		return validateRegistration(record)
+		return false, validateRegistration(record)
 	}
 	if !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("account state is invalid; restore its backup: %w", err)
+		return false, fmt.Errorf("account state is invalid; restore its backup: %w", err)
 	}
 	for _, name := range []string{"accounts", ".account-recovery"} {
 		if _, err := os.Lstat(filepath.Join(directory, name)); !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("unrecognized existing account data; restore matching account state or select a new CA identity")
+			return false, fmt.Errorf("unrecognized existing account data; restore matching account state or select a new CA identity")
 		}
 	}
 	materials, err := os.ReadDir(filepath.Join(directory, "certificates"))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("inspect prior account use: %w", err)
+		return false, fmt.Errorf("inspect prior account use: %w", err)
 	}
 	if len(materials) != 0 {
-		return fmt.Errorf("existing certificate resources prove prior account use; restore its original account files and state")
+		return false, fmt.Errorf("existing certificate resources prove prior account use; restore its original account files and state")
 	}
-	return storage.WriteJSON(path, accountState{SchemaVersion: 1, CA: certificate.SelectedCA(policy)})
+	return true, storage.WriteJSON(path, accountState{SchemaVersion: 1, CA: certificate.SelectedCA(policy)})
 }
 
 func accountDirectory(directory string, policy config.Certificate) (string, error) {
@@ -217,7 +217,7 @@ func recoverAccount(ctx context.Context, binary, dataDirectory, directory string
 		arguments := []string{"accounts", "recover", "--path", recovery, "--server", policy.AccountIdentity().Server(),
 			"--email", policy.AccountIdentity().Email(), "--account-id", accountID,
 			"--private-key", filepath.Join(account, accountID+".key")}
-		processErr := execute(ctx, binary, dataDirectory, policy, logger, arguments, "Y\n")
+		_, processErr := execute(ctx, binary, dataDirectory, policy, logger, arguments, "Y\n")
 		if ctx.Err() != nil {
 			return errors.Join(ctx.Err(), processErr)
 		}
