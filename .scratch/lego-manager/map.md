@@ -10,6 +10,7 @@
 
 ## Decisions-so-far
 
+- [05 已有证书部署](issues/05-force-deploy.md) 已完成并合并集成 `c6a9560`；公开 Manager.Deploy、deploy CLI 及 issue 后部署，复用 SDK 和共享日志/锁/原子状态。多目标局部失败隔离，slot→证书→单容器锁，schema 1 保存内容/规则指纹与尝试结果。全部测试、vet、默认 Windows race 及 Linux 三架构交叉编译通过；未执行真实 Docker/Linux 权限验收。06 幂等/cache、07 daemon/退避及 10 扩展流脱敏保持原分工；契约与非事务/Exec 不确定性见 `docs/deployment.md` 和票据 Answer。
 - [03 单次申请与恢复](issues/03-issue-and-recover.md) 已完成；实施 `1240291`，通过 `368545a` 合并最新集成 `851d786`。公开 Manager Issue/Snapshot、Lego NativePath/Run、certificate Store/ReadNative/Parse；固定标准文件与单份恢复副本，Hook 不重锁，无 Docker 初始化。合并后测试、vet、模块验证通过，Linux 三架构交叉编译通过；race 缺 gcc，Linux 运行/权限及 ACME 验收未执行。初始化、挂载限制及接口详见 `docs/issuance.md` 和票据 Answer。
 - [01 配置验证与 CLI 基础](issues/01-validate-config.md) 已完成；实施 `cdf658c`、合并集成 `426a6d0`。原始 YAML golden、全部 Go 测试、vet、模块验证及 Linux amd64/arm64/armv7 交叉编译通过。公开复用 config.Load/Secrets、cli.NewCommand/LoadConfig/Execute、logging.New/NewLineWriter；race 受缺少 gcc 限制，Linux 运行验收与扩展日志仍由后续票据负责。
 - 实施基线为 `099da2c`，保留既有规格及 Docker 制品；实现分支为 `integration/lego-manager`，未触发任何远程发布。

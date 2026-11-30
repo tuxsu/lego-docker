@@ -13,9 +13,10 @@ one name. Each selected certificate receives an independent timeout, lock, Provi
 environment and result. A failure does not prevent the other selected certificates
 from completing. The command exits nonzero if any selected task fails.
 `--no-deploy` skips Docker initialization entirely, including when Docker is
-enabled in configuration. `docker.enabled: false` also skips Docker. Until the
-deployment ticket connects the issue command, Docker-enabled runs require
-`--no-deploy`.
+enabled in configuration. `docker.enabled: false` also skips Docker. Without
+`--no-deploy`, issuance/recovery is followed by deployment of available selected
+certificates, including when another certificate's issuance fails. See
+`docs/deployment.md` for copy, command and failure semantics.
 
 Lego v5.8.2 is the verified CLI contract. Manager executes `lego run` directly with
 separate arguments, a managed `--cert.name`, the exact configured SAN set and an
@@ -97,7 +98,9 @@ needed for the process-fixture suite.
   aggregated errors preserve their underlying causes.
 - `(*Manager).Snapshot(context.Context, name string) (*certificate.Snapshot, error)`
   acquires the certificate lock and recovers a validated matching snapshot. Its
-  owned byte buffers can be retained after the lock is released for deployment.
+  owned byte buffers can be retained after the lock is released. Deployment owns
+  its own certificate lock through recovery, remote operations and state commit;
+  it must not call Snapshot while holding that same lock.
 - `lego.NativePath(dataDirectory string, policy config.Certificate) string` is the
   shared native identity; `lego.Run(ctx, binary, dataDirectory, policy, logger)`
   owns process execution, environment, bounded streams and descendant cleanup.
