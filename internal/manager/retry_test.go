@@ -645,3 +645,38 @@ func TestDaemonDeploymentHintsRespectSavedRetryPolicy(test *testing.T) {
 		})
 	}
 }
+
+func TestDaemonCertificateRetryDeploysRecoveredNewMaterial(test *testing.T) {
+	configuration, fixture := deploymentFixture(test)
+	configuration.Scheduler.RunOnStart = false
+	configuration.Scheduler.Retry.Jitter = false
+	configuration.Docker.WatchEvents = false
+	executable, _ := os.Executable()
+	configuration.Lego.Binary = executable
+	configuration.Certificates[0].Server += "/changed"
+	configuration.Certificates[0].Env["FIXTURE_MODE"] = "fail-before"
+	policy := configuration.Certificates[0]
+	service := manager.New(configuration, nil)
+	clock := newClock()
+	stop := retryDaemon(test, service, clock)
+	request := clock.next(test)
+	before, _ := os.ReadFile(policy.Env["FIXTURE_TRACE"])
+	leaf, issuer, key, err := material(policy.Domains)
+	if err != nil {
+		test.Fatal(err)
+	}
+	seedNative(test, configuration.Storage.Path, policy, append(leaf, issuer...), issuer, key)
+	clock.advance(request, request.at)
+	clock.next(test)
+	stop()
+	after, _ := os.ReadFile(policy.Env["FIXTURE_TRACE"])
+	fixture.mutex.Lock()
+	copies := len(fixture.copies["first"]) + len(fixture.copies["second"])
+	fixture.mutex.Unlock()
+	if !bytes.Equal(before, after) || copies == 0 {
+		test.Fatalf("recovered material was not deployed without more ACME: before=%q after=%q copies=%d", before, after, copies)
+	}
+	if retry := retryStatus(test, service, "deployment"); retry["result"] != "success" || retry["next_retry"] != nil {
+		test.Fatalf("new material did not settle deployment: %+v", retry)
+	}
+}

@@ -132,6 +132,13 @@ func (manager *Manager) daemonTask(ctx context.Context, name string, checkRenewa
 	} else if certificatePhase {
 		result.certificate = manager.Issue(ctx, name)
 	}
+	if certificatePhase && result.certificate == nil {
+		deploymentPhase = true
+		if run, ok := ctx.Value(daemonRunKey{}).(daemonRun); ok {
+			run.retryOnly = false
+			ctx = context.WithValue(ctx, daemonRunKey{}, run)
+		}
+	}
 	phase = "deployment"
 	if deploymentPhase && ctx.Err() == nil {
 		result.deployment = manager.Deploy(ctx, name, false)

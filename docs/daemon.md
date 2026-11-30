@@ -82,9 +82,13 @@ ordinary Cron check or explicit manual operation can start another cycle.
 `enabled: false` stops automatic retry waits; ordinary scheduled checks remain.
 
 Each certificate worker waits for the earlier of its next Cron occurrence and
-its applicable saved retry. It executes only due phases on a retry wake.
-A deployment retry calls `Deploy` directly and never calls `Once`, `Issue` or
-`Renew`. Cron and retry at the same instant share one execution. A manual
+its applicable saved retry. It selects due phases on a retry wake. A successful
+certificate phase also offers normal deployment immediately, so recovered new
+material need not wait until the next Cron check. The deployment's matching
+backoff/permanent/attempt-limit gate still applies; new material has its own
+deployment identity. A deployment-only retry calls `Deploy` directly and never
+calls `Once`, `Issue` or `Renew`. Cron and retry at the same instant share one
+execution. A manual
 operation uses the same certificate lock and saved result, so a manual success
 settles the pending retry. Waiting holds no business lock or slot. The worker
 count is bounded by configured certificates, each has only two saved phase
