@@ -515,6 +515,11 @@ func TestHookRejectsForeignIdentityAndPathsWithoutRawErrors(test *testing.T) {
 	}
 	policy := configuration.Certificates[0]
 	directory := filepath.Join(lego.NativePath(dataDirectory, policy), "certificates")
+	leaf, issuer, key, err := material(policy.Domains)
+	if err != nil {
+		test.Fatal(err)
+	}
+	seedNative(test, dataDirectory, policy, append(leaf, issuer...), issuer, key)
 	for name, value := range map[string]string{
 		"MANAGER_CERT_NAME": policy.Name, "MANAGER_DATA_DIR": dataDirectory, "MANAGER_SERVER": policy.Server,
 		"MANAGER_ACCOUNT_ID": filepath.Base(lego.NativePath(dataDirectory, policy)),
@@ -535,6 +540,8 @@ func TestHookRejectsForeignIdentityAndPathsWithoutRawErrors(test *testing.T) {
 		{"LEGO_HOOK_CERT_PEM_PATH", filepath.Join(test.TempDir(), "fixture-secret.pem")},
 		{"LEGO_HOOK_CERT_NAME", "../fixture-secret"},
 		{"MANAGER_KEY_TYPE", "../../fixture-secret"},
+		{"MANAGER_ACCOUNT_ID", strings.Repeat("0", 64)},
+		{"MANAGER_CA_NAME", "other-fixture-secret"},
 		{"LEGO_HOOK_CERT_DOMAINS", "other.example.com"},
 	} {
 		test.Run(scenario.variable, func(test *testing.T) {
