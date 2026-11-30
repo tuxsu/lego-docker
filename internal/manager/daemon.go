@@ -31,6 +31,7 @@ func (manager *Manager) Daemon(ctx context.Context, name string, clock Clock) er
 			return fmt.Errorf("initialize schedule: %w", err)
 		}
 	}
+	defer manager.startDeploymentReconcile(ctx, name)()
 	var workers sync.WaitGroup
 	for _, policy := range manager.configuration.Certificates {
 		if name != "" && policy.Name != name {
