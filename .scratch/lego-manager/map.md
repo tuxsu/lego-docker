@@ -12,12 +12,14 @@
 
 - [04 CLI 契约补全](issues/04-renew-and-config-drift.md) 保持 resolved；`9be70d9` 将规范选项修正为 `status --output text|json`，公开 CLI 回归先红后绿，并明确验证非法值的诊断与非零退出。全部普通测试、vet 和定向 race 通过；同步运维文档与 Answer，不增加未发布的旧选项别名。
 - [04 续期与配置变化](issues/04-renew-and-config-drift.md) 已完成；实施 `a39979d`，合并最新集成 `c6a9560` 并保留 03 的测试预算修正。新增 Manager Renew/Status 和 CLI renew/status，沿用材料校验、锁及发布恢复；原生资源缺失可安全重建，未知格式与未来 schema 拒绝覆盖。合并后普通测试、vet、完整 race 通过，模块校验及 Linux 三架构交叉编译通过。未操作 Docker/WSL/真实 ACME；部署、调度接入和 Linux 运行验收仍交后续票据。接口与限制见 `docs/issuance.md` 和票据 Answer。
+- [05 已有证书部署](issues/05-force-deploy.md) 已完成并合并集成 `c6a9560`；公开 Manager.Deploy、deploy CLI 及 issue 后部署，复用 SDK 和共享日志/锁/原子状态。多目标局部失败隔离，slot→证书→单容器锁，schema 1 保存内容/规则指纹与尝试结果。全部测试、vet、默认 Windows race 及 Linux 三架构交叉编译通过；未执行真实 Docker/Linux 权限验收。06 幂等/cache、07 daemon/退避及 10 扩展流脱敏保持原分工；契约与非事务/Exec 不确定性见 `docs/deployment.md` 和票据 Answer。
 - [03 单次申请与恢复](issues/03-issue-and-recover.md) 已完成；实施 `1240291`，通过 `368545a` 合并最新集成 `851d786`。公开 Manager Issue/Snapshot、Lego NativePath/Run、certificate Store/ReadNative/Parse；固定标准文件与单份恢复副本，Hook 不重锁，无 Docker 初始化。合并后测试、vet、模块验证通过，Linux 三架构交叉编译通过；race 缺 gcc，Linux 运行/权限及 ACME 验收未执行。初始化、挂载限制及接口详见 `docs/issuance.md` 和票据 Answer。
 - [01 配置验证与 CLI 基础](issues/01-validate-config.md) 已完成；实施 `cdf658c`、合并集成 `426a6d0`。原始 YAML golden、全部 Go 测试、vet、模块验证及 Linux amd64/arm64/armv7 交叉编译通过。公开复用 config.Load/Secrets、cli.NewCommand/LoadConfig/Execute、logging.New/NewLineWriter；race 受缺少 gcc 限制，Linux 运行验收与扩展日志仍由后续票据负责。
 - 实施基线为 `099da2c`，保留既有规格及 Docker 制品；实现分支为 `integration/lego-manager`，未触发任何远程发布。
 - 共享存储原语已加入：可取消的跨进程锁、保留锁文件、0600 原子 JSON、同目录临时写入及 Linux 目录 fsync。Windows 已验证锁竞争、进程异常退出释锁和写入失败保留旧状态；并发读取下的原子 rename 与目录 fsync 属于待 Linux 验证的生产契约。
 - 固定 Lego v5 源码补查确认参数必须放在 run 后；资源 JSON 决定初始化分支，Key Type 变化不会自动绕过续期时间。详见 `research/lego.md`，后续签发/恢复模块据此实现。
 - 镜像输入已补充官方 Registry 与实际 archive 核查：Go 1.27.4、Alpine 3.24.4、Lego 5.8.2 三架构 index digest、s6 3.2.3.2 校验和、runtime bundle 语义及固定 CA/时区数据来源见 [构建研究](research/build.md)。尚未执行镜像构建或 Linux 生命周期测试。
+- CI 的八个 Action 完整提交、Buildx 固定版本及 BuildKit/QEMU/SBOM scanner 的已核对 OCI index digest 见 [CI 研究](research/ci.md)。记录可信 tag 发布门禁、最小权限及缓存边界；尚未触发工作流或发布镜像。
 
 - 核心定位为 Lego CLI 的 Docker Certificate Orchestrator；不引入 Lego 签发库、不重新实现 ACME。
 - 签发、部署协调、Docker 事件分离；事件和部署失败不能触发新签发。

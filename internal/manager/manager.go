@@ -19,13 +19,14 @@ import (
 type Manager struct {
 	configuration *config.Config
 	logger        *zap.Logger
+	slots         chan struct{}
 }
 
 func New(configuration *config.Config, logger *zap.Logger) *Manager {
 	if logger == nil {
 		logger = zap.NewNop()
 	}
-	return &Manager{configuration: configuration, logger: logger.Named("manager")}
+	return &Manager{configuration: configuration, logger: logger.Named("manager"), slots: make(chan struct{}, max(1, configuration.Scheduler.Concurrency))}
 }
 
 func (manager *Manager) Issue(ctx context.Context, name string) error {
