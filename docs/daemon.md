@@ -94,8 +94,12 @@ settles the pending retry. Waiting holds no business lock or slot. The worker
 count is bounded by configured certificates, each has only two saved phase
 records, and the existing shared concurrency limit bounds active operations.
 
-On restart, a matching pending record takes precedence over a fresh startup
-check; a saved future due time is respected even with `run_on_start: true`.
+On restart, each phase respects its own matching pending record and saved due
+time. A pending certificate retry can defer the certificate startup check even
+with `run_on_start: true`. A pending deployment retry does not suppress an
+otherwise eligible certificate startup check; that check does not bypass the
+deployment's saved deadline. With `run_on_start: false`, a deployment-only retry
+does not add a renewal check.
 Certificate retry identity hashes the relevant policy, resolved environment and
 Lego executable. Deployment identity hashes targets, command argv, Docker host,
 certificate policy and usable material fingerprint. Obsolete records remain
