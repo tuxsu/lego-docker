@@ -105,3 +105,45 @@ func TestBackoffJitterIsBounded(t *testing.T) {
 		}
 	}
 }
+
+func TestWatchDeduplicatesRepeatedEvents(t *testing.T) {
+	adapter := mockClient(t, func(writer http.ResponseWriter, request *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusOK)
+		writer.(http.Flusher).Flush()
+		for range 200 {
+			_, _ = writer.Write([]byte("{\"Type\":\"container\",\"Action\":\"restart\",\"Actor\":{\"ID\":\"web\"},\"timeNano\":123}\n"))
+		}
+		_, _ = writer.Write([]byte("{\"Type\":\"container\",\"Action\":\"restart\",\"Actor\":{\"ID\":\"web\"},\"timeNano\":124}\n"))
+		writer.(http.Flusher).Flush()
+		<-request.Context().Done()
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	hints := 0
+	if err := adapter.Watch(ctx, func() { hints++ }); !errors.Is(err, context.DeadlineExceeded) || hints != 3 {
+		t.Fatalf("duplicate events produced %d hints: %v", hints, err)
+	}
+}
+
+func TestWatchUsesConfiguredExponentialReconnectInterval(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	attempts := make(chan time.Time, 3)
+	var connections atomic.Int32
+	adapter := mockClient(t, func(writer http.ResponseWriter, request *http.Request) {
+		attempts <- time.Now()
+		writer.WriteHeader(http.StatusServiceUnavailable)
+		if connections.Add(1) == 3 {
+			cancel()
+		}
+	})
+	err := adapter.Watch(ctx, func() {}, 200*time.Millisecond)
+	if !errors.Is(err, context.Canceled) || connections.Load() != 3 {
+		t.Fatalf("configured reconnect: %v, attempts=%d", err, connections.Load())
+	}
+	first, second, third := <-attempts, <-attempts, <-attempts
+	if second.Sub(first) < 100*time.Millisecond || third.Sub(second) < 200*time.Millisecond {
+		t.Fatalf("reconnect interval did not back off: %v then %v", second.Sub(first), third.Sub(second))
+	}
+}
