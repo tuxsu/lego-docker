@@ -91,3 +91,10 @@ Hook 的返回错误也使用相同安全包装。既有 LineWriter 保持不变
 [issuance.md](../../../docs/issuance.md)。未执行 Docker、WSL、生产 ACME、
 Linux 运行或 Linux 权限/flock/fsync 验收；交叉编译不代表这些验收。
 Lego Hook 的空白分词使 Manager 可执行文件路径暂不支持空白字符。
+
+### 后续集成验证
+
+2026-11-30 使用校验过的工作区外便携 Clang 补齐 Windows race 条件。
+修正取消/超时测试将一秒测试预算带入后续正常签发的问题后，定向回归与
+全项目 `go test -race -count=1 -timeout 180s ./...` 通过。
+编译器来源、校验及仍未执行的 Linux 验收见 [validation.md](../validation.md)。
