@@ -1,6 +1,6 @@
 # Event-storm readiness repair
 
-Status: test-only repair implemented; final gates in progress.
+Status: test-only repair complete; all required gates passed.
 
 ## Scope and diagnosis
 
@@ -12,20 +12,20 @@ Bounded diagnosis compared `965e7fc` with actual pre-feature `1d20a61ae8fcc0abf8
 
 | Revision / order | Observed state and outcome |
 | --- | --- |
-| `965e7fc`, natural Watch-first | Two lists; `inflight=0`, `maximum=1`; certificate and deployment successful; old prerequisite times out |
-| Pre-feature `1d20a61`, natural startup-first | Four lists before storm; unchanged storm and cancellation assertions pass |
-| Pre-feature `1d20a61`, controlled Watch-first | Two successful lists; same old prerequisite times out |
-| `965e7fc`, controlled startup-first | Four lists before storm; unchanged storm and cancellation assertions pass |
+| `965e7fc`, natural Watch-first | Two lists; `inflight=0`, `maximum=1`; certificate and deployment successful; old prerequisite times out, exit 1 / Manager 13.407s |
+| Pre-feature `1d20a61`, natural startup-first | Four lists before storm; unchanged storm and cancellation assertions pass, exit 0 / Manager 4.442s |
+| Pre-feature `1d20a61`, controlled Watch-first | Two successful lists; same old prerequisite times out, exit 1 / Manager 13.377s |
+| `965e7fc`, controlled startup-first | Four lists before storm; unchanged storm and cancellation assertions pass, exit 0 / Manager 4.759s |
 
 In the natural Watch-first failure, Watch's Deploy finished at `2026-11-30T18:50:53.0946667Z`. Startup reached its Deploy at `18:50:53.1297943Z` using fake trigger `2026-11-30T12:00:00Z`; the existing stale-trigger guard in `internal/manager/retry.go:207` correctly suppressed the duplicate. At +10.183s there were still exactly two lists and successful state. The fake clock, guard, event-storm test, Watch and reconcile worker already permit this ordering before the CA feature. This is a duplicate-startup-count assumption, not evidence of lost deployment; scheduling-frequency effects were not measured.
 
-The controlled-order barriers and diagnostic logging exist only in ignored source copies under `build-output/review-fixes/diagnosis/`. They hold the losing operation before its certificate lock until the chosen first Deploy completes. They are not production hooks or committed test machinery. Original diagnosis details also remain outside the branch at `E:/lego-ca-reconcile-diagnosis-965e7fc.md`.
+The controlled-order barriers and diagnostic logging exist only in ignored source copies under `build-output/review-fixes/diagnosis/`. They hold the losing operation before its certificate lock until the chosen first Deploy completes. They are not production hooks or committed test machinery. The controlled pre-feature failure is not an unmodified pre-feature full-suite failure. Original diagnosis details also remain outside the branch at `E:/lego-ca-reconcile-diagnosis-965e7fc.md`.
 
 ## Smallest repair
 
 Only `internal/manager/reconcile_test.go` changes executable test code: 16 insertions, 2 deletions. The HTTP fixture signals that it opened the event stream, and the test uses existing `clock.next`, `eventually`, and public `Manager.Status` deployment success to establish readiness. It no longer requires two startup Deploy rounds.
 
-The 3,000-event storm, gated active reconcile, maximum-one-inflight and unchanged-list assertions, bounded active/queued cancellation and post-shutdown count check remain unchanged. No product file, dependency, timeout, or readiness sleep was added. The original 100ms storm observation interval is unchanged.
+The 3,000-event storm, gated active reconcile, maximum-one-inflight and unchanged-list assertions, bounded active/queued cancellation and post-shutdown count check remain unchanged. No product file or dependency changed; no timeout was increased and no readiness sleep was added. The new listener wait uses the existing tests' 10-second bound. The original 100ms storm observation interval is unchanged.
 
 ## Checks
 
@@ -60,7 +60,9 @@ All 12 processes passed, exit 0:
 
 Every shutdown had `inflight=0`, `maximum=1`. Startup-first ordinary tests can become ready after startup's successful Deploy while Watch's own initial round is still pending; requiring that round to finish would reintroduce the unnecessary count assumption. Its first gated list and the subsequent storm/cancellation assertions still run. Each log is `build-output/review-fixes/diagnosis/repaired-<normal|race>-<watch-first|startup-first>-<1|2|3>.txt`. These ordering controls are separate evidence; the committed test has no diagnostic globals, environment switch, or schedule barrier.
 
-Required final checks, after the focused proofs:
+The parent preserved all 16 completed diagnosis/order-proof `.txt` logs in the integration checkout's ignored `E:/lego-docker/build-output/ca-profiles-diagnosis` and verified each SHA256 against the worker source. This durable local copy survives final worker-worktree cleanup.
+
+The test-only commit is `8d749a647784398ea0ad137dbedf19cd6c77ae2b`; merging the latest local integration ref immediately afterward reported already up to date. Required final checks use this executable source:
 
 ```powershell
 $env:CGO_ENABLED="0"
@@ -72,4 +74,8 @@ go test -race -count=1 -timeout=900s ./...
 go test -c -o <ignored-output> ./internal/manager
 ```
 
-Full ordinary/vet, final full race, and changed Manager-test crosscompiles for Linux amd64, arm64 and arm with GOARM=7 are pending. Native/three-architecture product builds reuse the unchanged-product evidence. No Linux output, Docker/WSL, real CA/DNS/ACME or remote operation is executed. Parent owns final integration and cleanup.
+Full ordinary tests passed, exit 0: Manager 99.346s, CLI 61.452s; vet and diff check passed. Changed Manager tests crosscompiled successfully for Linux amd64, arm64 and arm with GOARM=7, all CGO=0. Outputs are ignored `build-output/review-fixes/manager-tests-readiness-linux-<amd64|arm64|arm>` and were not executed.
+
+Final default full race passed, exit 0: Manager 527.449s, CLI 64.762s, every package successful and no race diagnostic. The command used `-race -count=1 -timeout=900s ./...`, with `GORACE` unset. Raw output is `build-output/review-fixes/full-race-readiness-8d749a6.txt`. No full suite was repeated after its successful run.
+
+Native/three-architecture product builds reuse the unchanged-product evidence. The entire executable-source diff from `c328386` is `internal/manager/reconcile_test.go`; other differences are the two evidence documents. After the gates, only this Markdown evidence was updated; the executable source remains exactly `8d749a647784398ea0ad137dbedf19cd6c77ae2b`. No Linux output, Docker/WSL, real CA/DNS/ACME or remote operation is executed. Parent owns final integration and cleanup.
