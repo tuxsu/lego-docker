@@ -1,6 +1,6 @@
 # 多 CA 需求：Lego 官方事实
 
-核实日期：2026-11-30。仅阅读固定 Lego v5.8.2 的官方源码，没有调用 CA、注册账户或运行签发测试。Context7 只提供相邻 v5.8.1 索引，因此不将其当作 v5.8.2 的行为证明。
+2026-11-30 核实固定 Lego v5.8.2 官方源码，2026-12-01 补充经校验的官方 Windows 二进制与本机合成 ACME 服务实验。没有联系真实 CA／DNS Provider 或签发证书。Context7 只提供相邻 v5.8.1 索引，因此不将其当作 v5.8.2 的行为证明。
 
 ## 已核实
 
@@ -23,6 +23,9 @@
 - 已实际离线执行经校验的官方 Windows `lego 5.8.2` 的 `accounts --help` 和 `accounts register --help`；注册命令没有 `--private-key` 参数，不能假定恢复命令的该参数也适用于注册。帮助命令未联系 CA，不能证明注册或恢复成功。
 - 2026-12-01，04 再次离线运行该固定二进制的 `--version` 和 `accounts recover --help`：恢复命令不接受 `--accept-tos`，必须通过 stdin 回答确认；固定源码 `prompt.Confirm` 接受 `Y` 加换行。`Account` 的实际 JSON 字段是 `id`、`email`、`server`、`keyType`，`acme.ExtendedAccount` 的注册地址为 `accountURL` 且包含 `status`，不是 `accountID`／`uri`。恢复先保存传入的原私钥，再保存账户 JSON；因此 Manager 使用独立工作目录验证后发布，避免失败覆盖原文件。
 - 另用该官方二进制连接本地 HTTPS Directory fixture，fixture 对所有请求只返回 503。在 10 秒取消边界内观察到 4 次 `/directory` 请求、零其他路径请求；此时已经落盘上述 `account.json` 与同目录的 ID 命名密钥。首次 HTTP fixture 被 CLI 的 HTTPS 要求拒绝；改用自签名 HTTPS fixture 并仅对此次命令设置已核实的 `--tls-skip-verify`。这验证了实际文件布局及“Directory 尚不可用也可能已有账户材料”，不代表注册、恢复或签发成功。
+- 本机合成服务的成功恢复实验确认原生 JSON 使用 `id`、`email`、`keyType`、`server`、`origin`，注册 URL 为 `registration.accountURL`；不是 `accountID` 或 `registration.uri`。实现和 fixture 必须采用实际 v5 输出，不能让二者共享错误字段假设。
+- 两个独立恢复实验均观察到恰好一次 `onlyReturnExisting=true` 请求，并用原密钥的公钥验证该请求的 JWS 签名，没有新账户注册请求。合成账户存在时官方命令返回 0，写出匹配身份与账户 URL 的 JSON；账户不存在时返回非零，未写 JSON 且原密钥未改动。
+- 成功恢复会将本次 SEC1 EC PEM 编码改写为 PKCS#8，但解析后的密码学密钥相同；不能将 PEM 字节改变等同于替换账户密钥。这些实验不证明进程硬杀或断电期间的文件安全，Manager 仍须保护原密钥及已有证据。
 
 ## 官方来源
 
@@ -43,4 +46,4 @@
 
 ## 边界
 
-以上为源码事实，不是新增实现或真实 CA 集成验证。各 CA 的当前账户政策、EAB 签发和复用限制不能由通用 CLI 参数推断；确定需要支持的 CA 后，应另查对应机构官方资料。
+以上包括固定版本源码、离线帮助和本机合成服务实验，不是真实 CA 集成验证。各 CA 的当前账户政策、EAB 签发和复用限制不能由通用 CLI 参数推断；确定需要支持的 CA 后，应另查对应机构官方资料。

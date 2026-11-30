@@ -27,11 +27,28 @@
 - [03 的 Answer](issues/03-eab-credentials.md#answer) 记录全量普通测试、配置／Manager／CLI／日志的 EAB 定向 race 和 vet 通过。merger 另执行相同范围的定向普通测试与 vet，通过后复用源树的全量普通及定向 race 证据；未把树相等代替实际命令结果。
 - Windows 符号链接来源用例因创建权限不足未执行；默认全量 race、与 02 的共享账户组合、Linux 和真实 CA 验收也不在本阶段通过范围。当前实现选择用官方 argv 参数传入 EAB，主机上有进程检查权限的操作者可能看到其值；受控环境变量也是官方支持的输入，不能称 argv 为 CLI 强制要求。
 
+### 02：共享账户与原生材料隔离
+
+- 已快进合入 `e8154d4b235b2783e1a75a5bd75eb623010aa607`，集成／源树均为 `a8a0ad12c90f1db622c9aa265b341d8e64b0129d`。独立 merger 确认前后资格检查通过、双方干净、01／03 保留，02 resolved、整体规格 claimed。
+- [02 的 Answer](issues/02-shared-account-issuance.md#answer) 的最终产品版本为 `567288a46c151d23dec520d74b3d34681c77f07f`：全量普通测试通过（CLI 62.165s、Manager 62.719s），vet／差异检查通过；共享账户、EAB、故障保护、Hook、过期与旧来源材料的相关 race 通过（48.113s）。merger 另执行合并后的相关普通测试，通过（9.007s）；最终交接仅补 Answer／map。
+- 三种 Linux 架构的 Manager 与 Manager 测试程序交叉编译通过；没有执行产物。原先 `95933f3` 的默认全量 race 早于最终故障补强及 03 合并，不能算作当前版本的全量 race；最终组合仍由 07 验证。
+- 原生共享根整体丢失曾被公开 CLI 回归复现为错误替代注册；将首次使用记录移至 `<data>/state/accounts/<account-id>.json` 后 RED→GREEN。两张证书的非 EAB 共享测试与合并后的单证书 EAB 测试均通过；尚未将它们等同于专门的双证书 EAB 实验。原账户恢复、切换闭环及活动配置冲突仍由 04／05／06 交付。
+
 ## 官方 CLI 的本地失败实验
 
 2026-11-30 执行 `go run E:/lego-cli-verification/account-layout-probe/main.go`，使用已校验的官方 Windows Lego 5.8.2；源程序及合成材料仅在仓库外。最终自检通过：本地 HTTPS fixture 返回 503，10 秒后取消官方进程，观察 4 次 Directory 请求、零其他请求路径，两个原生文件的实际位置与固定版本源码一致。二进制本身返回 1，且 `deadline_reached=true`；这不是业务命令成功。
 
 实验最初使用 HTTP，CLI 在请求前拒绝；更换 HTTPS 后又发现预期“恰好一次请求”的假设不成立，因为官方客户端会重试 503。修正实验断言为至少一次且仅 Directory 路径后通过。两类初始自检失败均不能计为通过。没有联系真实 CA 或 DNS Provider，没有进行账户注册／恢复或证书签发，没有改变产品 TLS 策略。注册、恢复、Linux 文件系统及镜像验收仍未执行。
+
+## 官方 CLI 的本地恢复实验
+
+2026-12-01 执行 `go run E:/lego-cli-verification/account-recovery-probe/main.go`，源程序及合成密钥保存在仓库外，使用同一个已校验的官方 Windows Lego 5.8.2。两个独立自签名 HTTPS fixture 仅提供 Directory、Nonce 和账户查询端点；只对这些本机命令启用 `--tls-skip-verify`，没有改变产品策略。
+
+- 合成账户存在：官方命令返回 0；恰好一次 `onlyReturnExisting=true` 请求、零非预期请求，JWS 签名由原账户公钥验证通过。原密码学密钥保留，SEC1 PEM 被改写为 PKCS#8，因此原始字节不相同；账户 JSON 的 `id`、`email`、`server` 与 `registration.accountURL` 符合预期。
+- 合成账户不存在：官方命令按预期返回非零；恰好一次相同类型的查询、零非预期请求，没有改成注册；原密钥字节不变，没有账户 JSON。两个用例全部通过时实验程序返回 0。
+- 初始自检曾假定输出仍为 SEC1，报 `x509: failed to parse private key (use ParsePKCS8PrivateKey instead for this key format)`；修正解析后又因假定 `registration.uri` 报 `unexpected recovered account identity`。两次均是实验断言错误，不能算通过；检查真实文件并改用 PKCS#8／实际 v5 字段后，最终自检通过。
+
+实验同时暴露集成版本 `fdc46b3` 的真实兼容性缺口：账户解析器期待 `accountID` 与 `registration.uri`，02 的合成 fixture 也采用相同假设。当前状态为**待 04 修复并回归**；已通知其使用实际 v5 JSON 增加独立回归。02 的 Mock 通过不能当作官方账户数据兼容性的证明。本实验也不证明真实 CA 恢复、Manager 故障恢复、硬杀／断电安全或证书签发。
 
 ## 待 Linux 验证
 
