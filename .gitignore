@@ -3,3 +3,6 @@
 /data/
 /dist/
 /build-output/
+/example-runtime/
+/secrets/
+/acceptance-output/

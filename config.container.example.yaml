@@ -1,5 +1,7 @@
 version: 1
 timezone: UTC
+logging:
+  command_output: false
 scheduler:
   cron: "23 3 * * *"
   run_on_start: false

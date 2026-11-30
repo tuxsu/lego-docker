@@ -1,0 +1,18 @@
+version: 1
+storage:
+  path: /data
+logging:
+  command_output: false
+scheduler:
+  run_on_start: false
+docker:
+  enabled: false
+defaults:
+  email: operator@example.com
+  server: https://acme-staging-v02.api.letsencrypt.org/directory
+  dns: cloudflare
+certificates:
+  - name: example-com
+    domains: [example.com, "*.example.com"]
+    env:
+      CLOUDFLARE_DNS_API_TOKEN_FILE: "${CF_TOKEN_FILE}"

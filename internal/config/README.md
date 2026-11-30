@@ -12,7 +12,7 @@ Build the command with `go build ./cmd/manager`, then run
 reads configuration and credential files, reports effective startup settings,
 and never creates storage, contacts Docker, or invokes Lego.
 
-`cli.NewCommand()` returns the Cobra root for later command registration.
+`cli.NewCommand()` returns the Cobra root with the business commands registered.
 `cli.LoadConfig(command)` reads its inherited global flags and applies the same
 loader; explicit empty flag values are rejected. `cli.Execute(ctx, args,
 stdout, stderr)` runs a fresh command tree and returns an exit code.
@@ -52,9 +52,10 @@ share that level. `logging.NewLineWriter(logger, stream)` returns an
 `io.WriteCloser`, drains excess output, limits lines and total output, and
 flushes the final partial line when closed. Call `logger.Sync()` on exit.
 
-This ticket supplies the validation/version/help foundation. Business commands,
-SIGHUP level reload, complete daemon lifecycle, and full observability acceptance
-remain owned by their later tickets. Console `auto` currently stays uncolored;
-`always` explicitly enables color, `text` and JSON disable it. Redaction covers
+Business commands, daemon lifecycle and level-only SIGHUP reload are implemented;
+see the root README and `docs/logging.md` for their operational contract and
+the recorded Linux verification limits. Console `auto` detects the actual
+output terminal on Windows/Linux; `always` explicitly enables color, `text`
+and JSON disable it. Redaction covers
 known values and common credential/URL/PEM patterns, not all unknown sensitive
 data; truncated or transformed fragments require source-level output control.

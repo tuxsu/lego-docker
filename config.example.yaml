@@ -43,7 +43,7 @@ docker:
 
 defaults:
   email: admin@example.com
-  server: https://acme-v02.api.letsencrypt.org/directory
+  server: https://acme-staging-v02.api.letsencrypt.org/directory
   dns: cloudflare
   key_type: EC256
   renew_days: 0
@@ -80,10 +80,14 @@ certificates:
           lego.deploy: haproxy
         files:
           pem:
-            path: /etc/haproxy/certs/example.pem
+            path: /usr/local/etc/haproxy/certs/example.pem
             mode: "0600"
+            uid: 99
+            gid: 99
+        exec_user: "99:99"
         commands:
-          - ["/usr/local/bin/reload.sh"]
+          - ["haproxy", "-c", "-f", "/usr/local/etc/haproxy/haproxy.cfg"]
+          - ["/bin/sh", "-c", "kill -USR2 1"]
 
       - name: custom-app
         labels:

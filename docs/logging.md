@@ -62,8 +62,9 @@ kill -HUP "$manager_pid"
 
 The image's PID 1 is s6. Sending HUP to PID 1 does not establish delivery to
 Manager: the pinned s6 CMD forwarding behavior does not include HUP.
-Use the supervised-process control described by the image/runtime documentation
-once available; the direct-process regression below proves only Go behavior.
+Use `/usr/local/bin/manager-log-reload` through `docker compose exec -T
+lego-manager` as described in `docs/images.md`. The Linux image script checks
+actual delivery; that script has not run in this Windows environment.
 Mount the configuration's **parent directory** when replacing files atomically.
 A single-file bind mount can keep the old inode after a rename.
 

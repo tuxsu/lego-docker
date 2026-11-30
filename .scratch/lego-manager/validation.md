@@ -74,9 +74,39 @@ Windows 的打开文件替换不满足本项目 Linux 原子 rename 契约，`Te
 
 race 使用前述已核验的便携 Clang，仅修改调用进程的 CGO/CC/PATH，没有修改 GORACE。组件通过和组合通过都不能替代真实 Linux、镜像或发布工作流运行。
 
-## 剩余交付与最终验收
+## 12 CI 制品与本地验证
 
-12 的 CI/发布定义、13 的完整文档和用户故事验收矩阵，以及全部交付后的规格与规范评审尚待完成。相关代码或测试继续变化时再执行适用回归；已有检查通过不代表尚未交付的能力或真实 Linux 验收通过。
+12 在合入 `484f5eb` 后，全项目普通测试通过（CLI 61.748s、Manager
+47.326s），image 包默认 race 通过（2.468s）；vet、gofmt、diff 及固定
+actionlint v1.7.11 通过。新增 CI/发布/Make 契约回归有先红后绿记录，
+补充默认 goal 后 image 普通回归再次通过（0.681s）。生产 Go 与先前完整
+组合 race 相同，没有重复 228.458s 核心 race。未运行 Make/Linux、
+Docker/WSL、远程 Workflow、缓存或真实发布；环境保护规则和附件仍需
+维护者实际验证。详见 [12 Answer](issues/12-ci-and-release.md#answer)。
+
+## 13 文档、示例与验收矩阵
+
+13 新增四份公开配置加载/CLI validate/status 回归，以及应用 Compose
+的 Label、固定镜像摘要、可写目标目录和配置引用路径关联校验。原生产
+Server 和缺失示例先导致失败，修正后通过。最后执行：
+
+- `go test -count=1 -timeout 60s ./tests/acceptance ./tests/image ./internal/config`
+  通过：0.481s / 0.296s / 0.669s。
+- `go vet ./tests/acceptance`、gofmt、`git diff --check` 通过。
+- `go test -race -count=1 -timeout 120s ./tests/acceptance` 通过，2.605s；
+  仅调用进程启用既有便携 Clang/cgo，finally 恢复环境，不改 GORACE。
+
+未改生产 Go 或构建/运行定义，不重复核心完整 race 和 39 APK 下载。
+四份配置安全使用 Staging；静态挂载关联不证明 Compose 或应用实际运行。
+完整故事归属、A–E 和未执行项见 [acceptance-matrix.md](acceptance-matrix.md)、
+[delivery-report.md](delivery-report.md) 与 `docs/acceptance.md`。
+
+## 剩余最终验收
+
+12 的 CI/发布定义和 13 的文档/示例/矩阵已交付，全部交付后的规格与规范
+最终评审仍由父任务处理，spec 保持 claimed。真实 A–E、Linux/容器/发布
+动态检查仍未执行。相关代码或测试继续变化时再执行适用回归；既有检查
+通过不代表真实 Linux 验收通过。
 
 ## 当前环境禁止或不可替代的验收
 

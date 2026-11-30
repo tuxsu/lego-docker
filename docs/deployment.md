@@ -34,7 +34,8 @@ records all require another attempt when a container is available.
 `deploy --force` bypasses the success comparison for all selected certificates;
 it never forces issuance or renewal. Discovery and inspection still run each
 round. Daemon events and periodic reconciliation reuse this same operation;
-see `docs/daemon.md`. Persistent certificate retry backoff remains ticket 08.
+see `docs/daemon.md` for independent persistent certificate/deployment retry
+backoff and restart recovery.
 
 For a candidate skip, each configured file is read through the SDK under the
 same container lock used for copy/commands. Reads validate paths and archive
@@ -72,8 +73,9 @@ the remaining commands for that target/container; other containers and targets
 continue. Non-TTY stdout and stderr are demultiplexed, continuously drained and
 passed to the shared logging adapter, with at most 64 KiB per stream per command
 forwarded for logging. Shared `command_output`, line limits and logging settings
-still apply. Broader command-stream redaction regressions are tracked in ticket
-10; this module does not introduce a separate redactor.
+still apply. Command streams use the shared redactor described in
+`docs/logging.md`, including protection before truncation and cross-write PEM
+handling.
 
 An Exec timeout or cancellation ends local waiting and closes the local
 connection. It cannot guarantee termination of the process inside the container.

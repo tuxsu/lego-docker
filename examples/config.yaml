@@ -1,0 +1,61 @@
+version: 1
+timezone: UTC
+storage:
+  path: /data
+logging:
+  level: info
+  format: console
+  color: auto
+  command_output: false
+scheduler:
+  cron: "23 3 * * *"
+  run_on_start: false
+  timeout: 30m
+  concurrency: 1
+docker:
+  enabled: true
+  host: unix:///var/run/docker.sock
+  watch_events: true
+  reconcile_interval: 5m
+defaults:
+  email: operator@example.com
+  server: https://acme-staging-v02.api.letsencrypt.org/directory
+  dns: cloudflare
+  key_type: ec256
+  renew_days: 0
+certificates:
+  - name: example-com
+    domains: [example.com, "*.example.com"]
+    env:
+      CLOUDFLARE_DNS_API_TOKEN: "${CF_TOKEN_COM}"
+    deploy:
+      - name: nginx
+        labels:
+          lego.deploy: nginx
+        files:
+          fullchain:
+            path: /etc/nginx/ssl/fullchain.pem
+            mode: "0644"
+            uid: 0
+            gid: 0
+          key:
+            path: /etc/nginx/ssl/privkey.pem
+            mode: "0600"
+            uid: 0
+            gid: 0
+        commands:
+          - ["nginx", "-t"]
+          - ["nginx", "-s", "reload"]
+      - name: haproxy
+        labels:
+          lego.deploy: haproxy
+        files:
+          pem:
+            path: /usr/local/etc/haproxy/certs/example.pem
+            mode: "0600"
+            uid: 99
+            gid: 99
+        exec_user: "99:99"
+        commands:
+          - ["haproxy", "-c", "-f", "/usr/local/etc/haproxy/haproxy.cfg"]
+          - ["/bin/sh", "-c", "kill -USR2 1"]
