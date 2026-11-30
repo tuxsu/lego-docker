@@ -57,15 +57,16 @@ func NewCommand() *cobra.Command {
 				return err
 			}
 			noDeploy, _ := command.Flags().GetBool("no-deploy")
-			if !noDeploy && configuration.Docker.Enabled {
-				return fmt.Errorf("deployment integration is not available yet; use issue --no-deploy")
-			}
 			logger, _, err := logging.New(configuration.Logging, command.OutOrStdout(), command.ErrOrStderr(), configuration.Secrets())
 			if err != nil {
 				return err
 			}
 			name, _ := command.Flags().GetString("name")
-			operationError := manager.New(configuration, logger).Issue(command.Context(), name)
+			service := manager.New(configuration, logger)
+			operationError := service.Issue(command.Context(), name)
+			if !noDeploy {
+				operationError = errors.Join(operationError, service.Deploy(command.Context(), name, false))
+			}
 			if operationError != nil {
 				logger.Named("cli").Error("issue failed", zap.Error(operationError))
 			}
@@ -77,6 +78,7 @@ func NewCommand() *cobra.Command {
 	root.AddCommand(issue)
 	root.AddCommand(renewCommand())
 	root.AddCommand(statusCommand())
+	root.AddCommand(deployCommand())
 	root.AddCommand(&cobra.Command{
 		Use: "hook", Short: "Record internal Lego hook metadata", Hidden: true, Args: noArguments,
 		RunE: func(_ *cobra.Command, _ []string) error { return businessError("hook", manager.RecordHook()) },

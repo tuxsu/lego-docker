@@ -2,6 +2,7 @@ package docker
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -22,9 +23,10 @@ type Client struct {
 }
 
 type Container struct {
-	ID        string
-	Name      string
-	StartedAt string
+	ID           string
+	Name         string
+	StartedAt    string
+	InspectError error
 }
 
 type File struct {
@@ -97,17 +99,18 @@ func (c *Client) Close() error {
 }
 
 func (c *Client) List(ctx context.Context, labels map[string]string) ([]Container, error) {
-	ctx, cancel := context.WithTimeout(ctx, c.apiTimeout)
-	defer cancel()
+	listCtx, cancelList := context.WithTimeout(ctx, c.apiTimeout)
 	filters := client.Filters{}.Add("status", "running")
 	for key, value := range labels {
 		filters.Add("label", key+"="+value)
 	}
-	listed, err := c.api.ContainerList(ctx, client.ContainerListOptions{Filters: filters})
+	listed, err := c.api.ContainerList(listCtx, client.ContainerListOptions{Filters: filters})
+	cancelList()
 	if err != nil {
 		return nil, fmt.Errorf("list Docker containers: %w", err)
 	}
 	result := make([]Container, 0, len(listed.Items))
+	var failures []error
 	for _, summary := range listed.Items {
 		matches := true
 		for key, value := range labels {
@@ -120,12 +123,21 @@ func (c *Client) List(ctx context.Context, labels map[string]string) ([]Containe
 		if !matches {
 			continue
 		}
-		inspected, err := c.api.ContainerInspect(ctx, summary.ID, client.ContainerInspectOptions{})
+		inspectCtx, cancelInspect := context.WithTimeout(ctx, c.apiTimeout)
+		inspected, err := c.api.ContainerInspect(inspectCtx, summary.ID, client.ContainerInspectOptions{})
+		cancelInspect()
 		if errdefs.IsNotFound(err) {
 			continue
 		}
+		if err == nil && inspected.Container.State != nil && inspected.Container.State.Running &&
+			(inspected.Container.ID != summary.ID || inspected.Container.State.StartedAt == "") {
+			err = fmt.Errorf("container inspection has invalid identity or start time")
+		}
 		if err != nil {
-			return nil, fmt.Errorf("inspect container %s: %w", summary.ID, err)
+			failure := fmt.Errorf("inspect container %s: %w", summary.ID, err)
+			failures = append(failures, failure)
+			result = append(result, Container{ID: summary.ID, InspectError: failure})
+			continue
 		}
 		if inspected.Container.State == nil || !inspected.Container.State.Running {
 			continue
@@ -135,5 +147,5 @@ func (c *Client) List(ctx context.Context, labels map[string]string) ([]Containe
 			StartedAt: inspected.Container.State.StartedAt,
 		})
 	}
-	return result, nil
+	return result, errors.Join(failures...)
 }

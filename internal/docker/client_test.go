@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -183,5 +184,36 @@ func TestListDeadline(t *testing.T) {
 	}
 	if time.Since(started) > time.Second {
 		t.Fatal("deadline was not bounded")
+	}
+}
+
+func TestListKeepsHealthyContainersWhenInspectionFailsOrIdentityIsInvalid(t *testing.T) {
+	adapter := mockClient(t, func(writer http.ResponseWriter, request *http.Request) {
+		switch request.URL.Path {
+		case "/v1.52/containers/json":
+			_, _ = io.WriteString(writer, `[{"Id":"broken"},{"Id":"mismatch"},{"Id":"missing-time"},{"Id":"healthy"}]`)
+		case "/v1.52/containers/broken/json":
+			http.Error(writer, "inspection unavailable", http.StatusInternalServerError)
+		case "/v1.52/containers/mismatch/json":
+			_, _ = io.WriteString(writer, `{"Id":"another","State":{"Running":true,"StartedAt":"2026-11-30T01:02:03Z"}}`)
+		case "/v1.52/containers/missing-time/json":
+			_, _ = io.WriteString(writer, `{"Id":"missing-time","State":{"Running":true}}`)
+		case "/v1.52/containers/healthy/json":
+			_, _ = io.WriteString(writer, `{"Id":"healthy","State":{"Running":true,"StartedAt":"2026-11-30T01:02:03Z"}}`)
+		default:
+			t.Errorf("unexpected route %s", request.URL.Path)
+		}
+	})
+	containers, err := adapter.List(context.Background(), nil)
+	if err == nil || len(containers) != 4 {
+		t.Fatalf("failed inspections lost healthy discovery: %+v %v", containers, err)
+	}
+	for _, container := range containers[:3] {
+		if container.InspectError == nil {
+			t.Fatalf("invalid container is eligible for deployment: %+v", container)
+		}
+	}
+	if containers[3].ID != "healthy" || containers[3].InspectError != nil {
+		t.Fatalf("healthy container unavailable: %+v", containers[3])
 	}
 }
