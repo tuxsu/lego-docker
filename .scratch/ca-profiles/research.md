@@ -14,6 +14,7 @@
 - 同一 --path 下可以按不同 --cert.name 管理多张证书，同时选择同一个已注册账户；按证书分开的 --path 也会隔离账户文件。
 - 官方原生账户目录以服务 URL 的 host（含端口）及有效账户 ID 划分，不含 Directory URL 的路径；Manager 不得据此假定同一 host 下的不同 Directory 属于同一账户空间。
 - 显式账户标识参数为 --account-id，不是 --account.id。账户标识选择次序为显式 ID、邮箱、内置默认值；没有显式 ID 时，改变邮箱会改变本地账户目录。已有账户使用稳定显式 ID 时，仅更换 --email 不等于更新该账户的联系人。
+- 固定 v5.8.2 的原生账户文件为 `<path>/accounts/<sanitized-host>/<effective-id>/account.json` 与同目录的 `<effective-id>.key`；没有额外 `keys/` 子目录。host 中的冒号、正斜线和反斜线替换为下划线。实现及 fixture 必须读取此固定标签的 `storage_accounts.go`，不能套用旧版 `accounts_storage.go` 的路径与参数。
 - 改变传入 EAB 设置不会使已经注册的账户在普通签发时重新绑定。
 - `AccountsStorage.getAccount` 在已有账户缺私钥时会生成替代密钥、清除注册信息并保存；`Get` 在缺账户 JSON 时也会走创建路径。因此 Manager 不能把已使用身份的缺文件直接交给普通 `run` 当作首次使用。
 - 注册失败分支会调用 `AccountsStorage.Delete` 删除该原生账户目录。Manager 必须在官方调用前识别已有身份及恢复条件，保护有效密钥和诊断证据；不能仅根据子进程退出码推断原文件仍存在。
