@@ -62,3 +62,21 @@ Lego 先保存证书文件，再运行 Deploy Hook；Hook 失败会返回错误�
 ## 未验证项
 
 尚未将以上候选版本和摘要写入 Dockerfile 或版本锁；尚未做 CLI 执行、Hook 回调、签发、续期或各架构启动测试。所有实现必须在后续测试中覆盖参数和错误处理。
+
+## 实施前源码补查
+
+2026-11-30 再次直接读取固定 v5.8.2 标签源码，未运行 Lego 或发起 ACME：
+
+- 根命令只注册配置相关 flag。`run` 的参数由 `CreateRunFlags` 注册，包括 path、server、email、dns、key-type、cert.name、deploy-hook 等。调用形状应为 `lego run --path ... --cert.name ...`，不能沿用旧版本的 `lego --path ... run`。
+- `cmd/internal/storage/storage_certificates.go` 及 reader/writer 确认原生文件仍在 `<path>/certificates/<sanitized-name>.crt`、`.key`、`.issuer.crt`、`.json`。Manager 限制的安全名称不应发生重写。
+- `run` 依据资源 `.json` 是否存在区分首次申请与续期，不只是依据 `.crt`。资源 JSON 损坏会直接报错。已有有效 PEM 缺资源时不能不加判断地调用 run，否则可能重复申请。
+- `renewProcessor.hasChanged` 只比较 Profile；相同 SAN 的 Key Type 改变不会自动绕过续期时间检查。实现必须使新 Key Type 成为独立的当前原生身份，或以不隐式设置 renew-force 的明确初始化策略处理，同时保留旧有效标准材料。
+- `certificate.Resource` 的持久字段为 id、domains、keyType、preferredChain、profile、certUrl、certStableUrl；Certificate、PrivateKey、IssuerCertificate、CSR 都是 `json:"-"`。恢复资源如有必要，只能根据已验证材料及可信身份生成最小字段，不能声称恢复未知 ACME URL。
+- 原生 Save 顺序为证书、issuer、key、资源 JSON，然后 Hook。任何部分失败都需要重新检查完整匹配材料；原生文件不能被视为事务发布。
+
+补充来源：
+
+- https://raw.githubusercontent.com/go-acme/lego/v5.8.2/cmd/internal/storage/storage_certificates.go
+- https://raw.githubusercontent.com/go-acme/lego/v5.8.2/cmd/internal/storage/storage_certificates_reader.go
+- https://raw.githubusercontent.com/go-acme/lego/v5.8.2/cmd/internal/storage/storage_certificates_writer.go
+- https://raw.githubusercontent.com/go-acme/lego/v5.8.2/certificate/certificates.go
