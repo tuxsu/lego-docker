@@ -508,6 +508,7 @@ func TestIssueCancellationAndTimeoutStopDescendantsAndReleaseLock(test *testing.
 			if err != nil {
 				test.Fatal(err)
 			}
+			normalTimeout := configuration.Scheduler.Timeout
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			if timeout {
@@ -549,6 +550,7 @@ func TestIssueCancellationAndTimeoutStopDescendantsAndReleaseLock(test *testing.
 				test.Fatal("descendant survived certificate lock release")
 			}
 			test.Setenv("FIXTURE_MODE", "")
+			configuration.Scheduler.Timeout = normalTimeout
 			if err := manager.New(configuration, nil).Issue(context.Background(), "example"); err != nil {
 				test.Fatalf("certificate lock was not released: %v", err)
 			}

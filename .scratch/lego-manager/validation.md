@@ -1,6 +1,6 @@
 # 实施验证记录
 
-日期：2026-11-30。Windows，Go 1.27.1 windows/amd64，CGO_ENABLED=0。本文件只记录实际执行，不把预期行为或后续 CI 当成已通过。
+日期：2026-11-30。Windows，Go 1.27.1 windows/amd64，默认 CGO_ENABLED=0；下述便携编译器检查仅在测试进程启用 cgo。本文件只记录实际执行，不把预期行为或后续 CI 当成已通过。
 
 ## 当前执行结果
 
@@ -10,7 +10,7 @@
 | go test -count=1 -timeout 30s ./internal/storage | 通过 | 编码失败保留旧 JSON、锁竞争及取消、重复释锁、进程异常退出后释锁、文件权限/链接检查 |
 | go vet ./internal/storage | 通过 | 当时的共享存储实现 |
 | GOOS=linux GOARCH=amd64 go test -c ./internal/storage | 编译通过 | 仅生成 Linux 测试二进制，没有执行 |
-| go test -race ./internal/storage | 未进入测试 | Go 报错：`go: -race requires cgo; enable cgo by setting CGO_ENABLED=1`；本机未找到 gcc/clang |
+| 早期 go test -race ./internal/storage | 未进入测试 | 当时 Go 报错：`go: -race requires cgo; enable cgo by setting CGO_ENABLED=1`；尚未准备 C 编译器 |
 | 官方 Lego Windows zip 校验 | 通过 | 下载的 zip 与固定 v5.8.2 官方 checksum 一致 |
 | 官方 Lego --version、run --help | 通过 | 仅版本及 CLI 表面，没有 ACME/DNS 请求 |
 
@@ -21,6 +21,24 @@ Windows 的打开文件替换不满足本项目 Linux 原子 rename 契约，`Te
 - 01 在合并集成后的 `713a434` 通过全项目测试、vet、模块校验、diff 检查、Windows 构建及 Linux amd64/arm64/arm/v7 交叉编译。原始配置示例经公开 Load 接口回归。详细证据见对应票据 Answer。
 - 03 在合并集成后的 `c3448d4` 通过全项目测试、vet、模块校验、diff 检查及 Linux 三架构交叉编译。测试进程验证签发、恢复、Hook、隔离、超时/后代清理、凭据保护及损坏处理；详细证据见对应票据 Answer。
 - 03 显式启用 cgo 尝试 race 检查后，Go 报错 `cgo: C compiler "gcc" not found: exec: "gcc": executable file not found in %PATH%`。这不是 race 通过。
+
+## Windows race 补充验证
+
+从 [LLVM-MinGW 官方固定发布](https://github.com/mstorsjo/llvm-mingw/releases/tag/20261117) 下载
+`llvm-mingw-20261117-ucrt-x86_64.zip`，实际 SHA256 与官方发布值
+`4d002e330a0f703625aa5ccbc37e96f8f824413e163bfc7336774aabd2c3a412` 一致。
+检查 ZIP 路径和链接类型后解压到工作区外，编译器报告 Clang 23.1.6。
+没有安装到系统或修改持久化环境，也没有加入项目依赖或镜像。
+
+测试进程设置 `CGO_ENABLED=1`，
+`CC=E:/lego-native-tools/extracted/llvm-mingw-20261117-ucrt-x86_64/bin/x86_64-w64-mingw32-clang.exe`，
+并将同一 `bin` 目录放到该进程 PATH 前端。
+
+首次全项目 race 检查在 `TestIssueCancellationAndTimeoutStopDescendantsAndReleaseLock/timeout=true`
+失败：验证超时清理后，测试仍将一秒预算用于新的成功签发，而 race 测试进程退出本身有额外延迟。
+现仅在第二次正常签发前恢复原本的配置时限；第一次超时与后代清理断言保持原要求。
+定向 race 回归通过，随后 `go test -race -count=1 -timeout 180s ./...` 全部通过。
+此结果适用于 03 已集成代码加上述测试修正，不代表尚未合入票据或 Linux 运行验收。
 
 ## 待修复缺陷的实际复现
 
