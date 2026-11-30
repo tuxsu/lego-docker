@@ -21,6 +21,7 @@
 - 已有 JSON 和有效原密钥但缺注册信息时，官方普通注册流程通过 `ResolveAccountByKey` 恢复；独立 `accounts recover` 也支持以原密钥恢复账户，且不会自行生成新的账户密钥。
 - `accounts recover` 的 `--private-key` 指向 PEM 密钥，参数还包含 path、server、email、account-id。该命令通过 stdin 交互确认，固定版本没有在此分支使用 accept-tos 跳过确认；调用者若采用此命令必须明确处理确认输入、取消和有界日志，不能让后台任务等待终端。
 - 已实际离线执行经校验的官方 Windows `lego 5.8.2` 的 `accounts --help` 和 `accounts register --help`；注册命令没有 `--private-key` 参数，不能假定恢复命令的该参数也适用于注册。帮助命令未联系 CA，不能证明注册或恢复成功。
+- 另用该官方二进制连接本地 HTTPS Directory fixture，fixture 对所有请求只返回 503。在 10 秒取消边界内观察到 4 次 `/directory` 请求、零其他路径请求；此时已经落盘上述 `account.json` 与同目录的 ID 命名密钥。首次 HTTP fixture 被 CLI 的 HTTPS 要求拒绝；改用自签名 HTTPS fixture 并仅对此次命令设置已核实的 `--tls-skip-verify`。这验证了实际文件布局及“Directory 尚不可用也可能已有账户材料”，不代表注册、恢复或签发成功。
 
 ## 官方来源
 
