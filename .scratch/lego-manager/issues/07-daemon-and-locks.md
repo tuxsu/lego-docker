@@ -24,3 +24,8 @@ Blocked by: 06
 ## 执行约束
 
 当前 Windows 不执行 Docker 或 WSL；Windows 结果不代替 Linux flock 和 s6 信号验收，不承诺跨主机 NFS/SMB 高可用。
+
+## Comments
+
+- 2026-11-30：已核对固定 v3.0.1 源码。`Cron.Stop() context.Context` 停止接收计划后，只用 jobWaiter 等待已有任务，**不会取消任务**；关闭时仍需 Manager 取消任务 Context，不能先无界等待 Stop 返回的 Done。见 [cron.go](https://github.com/robfig/cron/blob/v3.0.1/cron.go) 的 Stop 与 startJob。
+- `SkipIfStillRunning` 的令牌在 `j.Run()` 正常返回后归还，不是 defer。若选择同时使用官方 Recover 和 Skip wrapper，需核对 Chain 顺序，确保内部工作发生 Panic 后令牌仍能归还；例如 Skip 包住 Recover 后的任务。回归应验证恢复一次 Panic 后后续任务仍可运行，而不只验证日志。该 wrapper 只限制其单个 job，不替代全局并发限制或跨进程证书锁。见 [chain.go](https://github.com/robfig/cron/blob/v3.0.1/chain.go)；Context7 的 v3.0.1 README 也确认默认不自动恢复 Panic。
