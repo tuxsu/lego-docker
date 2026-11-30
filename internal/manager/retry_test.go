@@ -359,6 +359,7 @@ func TestDaemonStartupPreservesCertificateBackoff(test *testing.T) {
 	configuration.Scheduler.RunOnStart = true
 	configuration.Scheduler.Retry.Jitter = false
 	configuration.Scheduler.Retry.InitialInterval = 10 * time.Second
+	service = manager.New(configuration, nil)
 	clock := newClock()
 	stop := retryDaemon(test, service, clock)
 	request := clock.next(test)
@@ -529,6 +530,7 @@ func TestDaemonInterruptedAttemptRecoversWithoutRepeatingACME(test *testing.T) {
 			}
 			configuration.Certificates[0].Env["FIXTURE_MODE"] = "fail-before"
 			configuration.Scheduler.Retry.Jitter = false
+			service = manager.New(configuration, nil)
 			clock := newClock()
 			stop := retryDaemon(test, service, clock)
 			request := clock.next(test)

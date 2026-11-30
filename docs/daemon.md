@@ -10,6 +10,44 @@ one `once` round. `--name` selects one configured certificate; an unknown name
 fails before starting work. `--no-deploy` and `docker.enabled: false` bypass all
 Docker initialization and access.
 
+## Active CA policy
+
+Each Manager keeps a deep copy of its effective startup configuration, including
+resolved EAB values. Editing the configuration or credential files takes effect
+on the next command or daemon restart; CA policy is not hot reloaded.
+
+Processes using the same data directory must agree on the effective mapping of
+every configured certificate name to its selected CA name, full Directory URL
+and account email. This comparison includes unselected certificates when using
+`--name`. Adding or removing a certificate, or reordering profiles when that
+changes an implicit CA selection, requires stopping active tasks and restarting
+the daemon with the intended configuration. Unused CA profiles, EAB values or
+file paths, DNS credentials, domains, key types, renewal thresholds and deployment
+settings do not participate in this identity comparison.
+
+Conflicting `issue`, `once`, `renew`, `deploy` (including force), and daemon
+startup fail with exit code 78 before scheduler, account, certificate or target
+mutations. Diagnostics explain that active tasks must stop and the daemon must
+restart. `status` and `validate` remain available for read-only diagnosis.
+Matching commands and daemons retain the existing per-certificate and account
+coordination.
+
+Ownership uses shared OS locks, not a PID, timeout or record-file existence.
+`<data>/state/ca-policy.json` contains only the versioned effective identity map.
+`<data>/locks/ca-policy-admission.lock` serializes admission and protects the
+transition from an exclusive idle probe to shared ownership of
+`<data>/locks/ca-policy.lock`. The admission lock is released before business
+work. A daemon holds shared ownership through all worker and reconcile cleanup;
+a manual Manager operation holds it through its whole selected batch. Descendant
+tasks inherit the daemon's ownership without acquiring it again.
+
+Normal completion, cancellation and process death release ownership. Persistent
+records and lock files remain; once the last OS owner exits, a new process can
+replace a known valid record without manual deletion. Unknown versions, malformed
+records and unsafe lock paths are refused and preserved for recovery; their
+presence never proves an owner is alive. Do not delete lock files while any
+process using the directory is running.
+
 ## Startup and checks
 
 Each selected certificate gets one startup task. Missing materials are issued.
@@ -175,8 +213,11 @@ together, including waiting for a slot or lock. Individual manual operations
 retain their configured timeout. The default concurrency is 2 and the default
 timeout is 10 minutes.
 
-The acquisition order is concurrency slot, one certificate lock, then one
-container lock. Snapshot and status also acquire a slot before their certificate
+The acquisition order for mutations is CA policy ownership, concurrency slot,
+one certificate lock, then an account lock for Lego work or one container lock
+for deployment. The account lock is released before acquiring a container lock.
+Snapshot also owns CA policy because recovery can write; status stays read-only.
+Snapshot and status acquire a slot before their certificate
 lock. Daemon workers call the public Manager operations without holding an outer
 certificate lock or slot. Hook callbacks stay outside this lock chain. Separate
 Manager processes have separate slot pools and share certificate/container locks.

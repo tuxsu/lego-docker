@@ -27,6 +27,11 @@ func (manager *Manager) Deploy(ctx context.Context, name string, force bool) (re
 	if !found {
 		return fmt.Errorf("unknown managed certificate name")
 	}
+	ctx, release, err := manager.ownPolicy(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { result = errors.Join(result, release()) }()
 	if !manager.configuration.Docker.Enabled || !hasTargets {
 		return nil
 	}

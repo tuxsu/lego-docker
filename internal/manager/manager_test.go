@@ -47,7 +47,20 @@ func TestMain(tests *testing.M) {
 				os.Exit(41)
 			}
 		}
-		os.Exit(cli.Execute(context.Background(), os.Args[1:], os.Stdout, os.Stderr))
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		if path := os.Getenv("FIXTURE_CLI_STOP"); path != "" {
+			go func() {
+				for ctx.Err() == nil {
+					if _, err := os.Stat(path); err == nil {
+						cancel()
+						return
+					}
+					time.Sleep(10 * time.Millisecond)
+				}
+			}()
+		}
+		os.Exit(cli.Execute(ctx, os.Args[1:], os.Stdout, os.Stderr))
 	}
 	if os.Getenv("FIXTURE_PROCESS") == "descendant" {
 		for {
@@ -820,6 +833,7 @@ func TestPolicyChangesPreservePreviousSnapshotAndIsolateNativeData(test *testing
 				configuration.Certificates[0].Domains = []string{"other.example.com", "*.other.example.com"}
 			}
 			configuration.Certificates[0].Env["FIXTURE_MODE"] = "fail-before"
+			worker = manager.New(configuration, nil)
 			if err := worker.Issue(context.Background(), "example"); err == nil {
 				test.Fatal("old policy snapshot satisfied new configuration")
 			}

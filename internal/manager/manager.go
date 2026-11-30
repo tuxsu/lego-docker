@@ -24,6 +24,7 @@ type Manager struct {
 }
 
 func New(configuration *config.Config, logger *zap.Logger) *Manager {
+	configuration = configuration.Snapshot()
 	if logger == nil {
 		logger = zap.NewNop()
 	}
@@ -38,7 +39,12 @@ func (manager *Manager) Once(ctx context.Context, name string) error {
 	return manager.issue(ctx, name, true)
 }
 
-func (manager *Manager) issue(ctx context.Context, name string, checkRenewal bool) error {
+func (manager *Manager) issue(ctx context.Context, name string, checkRenewal bool) (result error) {
+	ctx, release, err := manager.ownPolicy(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { result = errors.Join(result, release()) }()
 	found := name == ""
 	var failures []error
 	for _, policy := range manager.configuration.Certificates {
@@ -143,6 +149,11 @@ func (manager *Manager) issueLocked(ctx context.Context, policy config.Certifica
 }
 
 func (manager *Manager) Snapshot(ctx context.Context, name string) (snapshot *certificate.Snapshot, result error) {
+	ctx, release, err := manager.ownPolicy(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { result = errors.Join(result, release()) }()
 	for _, policy := range manager.configuration.Certificates {
 		if policy.Name != name {
 			continue
