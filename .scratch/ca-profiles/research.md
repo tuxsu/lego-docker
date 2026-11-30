@@ -15,6 +15,10 @@
 - 官方原生账户目录以服务 URL 的 host（含端口）及有效账户 ID 划分，不含 Directory URL 的路径；Manager 不得据此假定同一 host 下的不同 Directory 属于同一账户空间。
 - 显式账户标识参数为 --account-id，不是 --account.id。账户标识选择次序为显式 ID、邮箱、内置默认值；没有显式 ID 时，改变邮箱会改变本地账户目录。已有账户使用稳定显式 ID 时，仅更换 --email 不等于更新该账户的联系人。
 - 改变传入 EAB 设置不会使已经注册的账户在普通签发时重新绑定。
+- `AccountsStorage.getAccount` 在已有账户缺私钥时会生成替代密钥、清除注册信息并保存；`Get` 在缺账户 JSON 时也会走创建路径。因此 Manager 不能把已使用身份的缺文件直接交给普通 `run` 当作首次使用。
+- 注册失败分支会调用 `AccountsStorage.Delete` 删除该原生账户目录。Manager 必须在官方调用前识别已有身份及恢复条件，保护有效密钥和诊断证据；不能仅根据子进程退出码推断原文件仍存在。
+- 已有 JSON 和有效原密钥但缺注册信息时，官方普通注册流程通过 `ResolveAccountByKey` 恢复；独立 `accounts recover` 也支持以原密钥恢复账户，且不会自行生成新的账户密钥。
+- `accounts recover` 的 `--private-key` 指向 PEM 密钥，参数还包含 path、server、email、account-id。该命令通过 stdin 交互确认，固定版本没有在此分支使用 accept-tos 跳过确认；调用者若采用此命令必须明确处理确认输入、取消和有界日志，不能让后台任务等待终端。
 
 ## 官方来源
 
@@ -29,6 +33,8 @@
 - 原生账户目录：https://github.com/go-acme/lego/blob/v5.8.2/cmd/internal/storage/storage_accounts.go
 - run 账户与证书选择：https://github.com/go-acme/lego/blob/v5.8.2/cmd/cmd_run.go
 - 原生证书读取：https://github.com/go-acme/lego/blob/v5.8.2/cmd/internal/storage/storage_certificates_reader.go
+- 独立账户恢复命令：https://github.com/go-acme/lego/blob/v5.8.2/cmd/cmd_accounts_recover.go
+- 恢复交互确认：https://github.com/go-acme/lego/blob/v5.8.2/cmd/internal/prompt/prompt.go
 
 ## 边界
 
