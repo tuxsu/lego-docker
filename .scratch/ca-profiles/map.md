@@ -10,6 +10,8 @@
 
 - [03 EAB 凭据接入与安全保护](issues/03-eab-credentials.md#answer) 已完成本地来源解析、固定官方参数调用及统一日志保护：全部 CA 均校验，凭据为任务快照且不进入账户身份；KID／HMAC／来源轮换不增加有效证书的 Lego 调用。公开 CLI＋真实子进程覆盖 no-deploy、恶意环境、分片与长行脱敏及错误链。普通全量、EAB 定向 race、vet 通过；实际 CA、Linux 与共享账户组合未执行，Windows symlink 用例因权限不足未执行。
 
+- [02 共享 ACME 账户完成证书签发](issues/02-shared-account-issuance.md#answer) 已完成并合入 03 验证：完整 CA 身份选共享原生根和官方 `--account-id`，证书名／密钥类型隔离叶资源，模式 2 快照记录非敏感 CA，账户锁在 Lego 入口集中拥有。首次使用证据位于 `<data>/state/accounts/<account-id>.json`，整个原生目录丢失仍拒绝替代注册；04 在此入口后交付原身份恢复。真实进程 fixture 覆盖复用、隔离、并发、取消、故障及 Hook；最终普通全量、相关 race、vet 和三架构 Linux 编译通过。真实 CA／Linux 运行和最终默认全量 race 未执行；精确版本及证据见 Answer。
+
 - 每项受管证书选择一个 CA；例如 example.com 与 *.example.com 作为同一项需求时，全部 SAN 使用同一个指定 CA。
 - 在 defaults 中集中定义多个 CA，证书显式选择具名 CA；未指定时使用配置中第一个 CA，不增加自动域名匹配规则。
 - 不保留旧版 defaults.server 或证书级 server 的配置兼容要求；项目仍处于开发阶段，尚未生产使用。
