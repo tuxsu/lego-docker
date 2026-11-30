@@ -56,8 +56,8 @@ func (manager *Manager) renewLocked(ctx context.Context, policy config.Certifica
 		}
 		return fmt.Errorf("renew requires existing validated materials: %w", err)
 	}
-	if existing.Server != policy.Server {
-		return fmt.Errorf("renew requires existing materials for the configured ACME server; use issue")
+	if !existing.MatchesCA(policy) {
+		return fmt.Errorf("renew requires existing materials for the configured CA identity; use issue")
 	}
 	_, recoveryError := store.Recover(directory, time.Now())
 	if errors.Is(recoveryError, certificate.ErrSchema) {
@@ -78,7 +78,7 @@ func (manager *Manager) renewLocked(ctx context.Context, policy config.Certifica
 		}
 	} else {
 		for _, suffix := range []string{".crt", ".key", ".issuer.crt", ".json"} {
-			if _, err := os.Lstat(filepath.Join(directory, policy.Name+suffix)); !errors.Is(err, os.ErrNotExist) {
+			if _, err := os.Lstat(filepath.Join(directory, certificate.NativeName(policy.Name, policy.KeyType)+suffix)); !errors.Is(err, os.ErrNotExist) {
 				return fmt.Errorf("new key type native identity is not empty; recover before renewal")
 			}
 		}

@@ -17,6 +17,7 @@ import (
 	"maps"
 	"math/big"
 	"net"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -83,16 +84,60 @@ func legoFixture() int {
 	if len(options["--path"]) != 1 || len(options["--cert.name"]) != 1 ||
 		len(options["--domains"]) != len(strings.Split(os.Getenv("MANAGER_DOMAINS"), ",")) ||
 		options["--key-type"][0] != strings.ToUpper(os.Getenv("MANAGER_KEY_TYPE")) ||
-		options["--cert.name"][0] != os.Getenv("MANAGER_CERT_NAME") {
+		options["--cert.name"][0] != certificate.NativeName(os.Getenv("MANAGER_CERT_NAME"), os.Getenv("MANAGER_KEY_TYPE")) {
 		return 24
 	}
 	trace := os.Getenv("FIXTURE_TRACE")
-	previous, _ := os.ReadFile(trace)
-	if err := os.WriteFile(trace, append(previous, 'x'), 0600); err != nil {
+	record, err := os.OpenFile(trace, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
+	if err != nil {
+		return 25
+	}
+	_, writeError := record.Write([]byte("x"))
+	if errors.Join(writeError, record.Close()) != nil {
 		return 25
 	}
 	if err := os.WriteFile(trace+".args", []byte(strings.Join(arguments, "\n")), 0600); err != nil {
 		return 25
+	}
+	server, err := url.Parse(options["--server"][0])
+	if err != nil {
+		return 37
+	}
+	accountID := options["--email"][0]
+	if len(options["--account-id"]) == 1 {
+		accountID = options["--account-id"][0]
+	}
+	host := strings.NewReplacer(":", "_", "/", "_", "\\", "_").Replace(server.Host)
+	account := filepath.Join(options["--path"][0], "accounts", host, accountID)
+	accountFile := filepath.Join(account, "account.json")
+	if _, err := os.Stat(accountFile); errors.Is(err, os.ErrNotExist) {
+		if ready := os.Getenv("FIXTURE_ACCOUNT_READY"); ready != "" {
+			if os.WriteFile(ready, []byte("ready"), 0600) != nil {
+				return 37
+			}
+			for {
+				if _, err := os.Stat(os.Getenv("FIXTURE_ACCOUNT_RELEASE")); err == nil {
+					break
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+		}
+		_, _, key, err := material(nil)
+		if err != nil || os.MkdirAll(account, 0700) != nil {
+			return 37
+		}
+		if os.WriteFile(filepath.Join(account, accountID+".key"), key, 0600) != nil ||
+			os.WriteFile(accountFile, []byte(`{"email":"`+options["--email"][0]+`","accountID":"`+accountID+`","registration":{"uri":"https://fixture.invalid/account/1"}}`), 0600) != nil {
+			return 37
+		}
+		registrations, err := os.OpenFile(trace+".registrations", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
+		if err != nil {
+			return 37
+		}
+		_, writeError := registrations.Write([]byte("r"))
+		if errors.Join(writeError, registrations.Close()) != nil {
+			return 37
+		}
 	}
 	switch os.Getenv("FIXTURE_MODE") {
 	case "logging":
@@ -240,7 +285,7 @@ func TestInvalidNativeKeyWithChangedSANDoesNotTriggerIssuance(test *testing.T) {
 		test.Fatal(err)
 	}
 	for suffix, data := range map[string][]byte{".crt": append(certificatePEM, issuerPEM...), ".key": []byte("corrupt")} {
-		if err := os.WriteFile(filepath.Join(directory, policy.Name+suffix), data, 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(directory, certificate.NativeName(policy.Name, policy.KeyType)+suffix), data, 0600); err != nil {
 			test.Fatal(err)
 		}
 	}
@@ -324,7 +369,7 @@ func TestIssueExportsAndReusesNativeMaterialsWithoutResourceOrHookMetadata(test 
 	}
 	var state map[string]any
 	data, err := os.ReadFile(filepath.Join(dataDirectory, "state", "example", "certificate.json"))
-	if err != nil || json.Unmarshal(data, &state) != nil || state["schema_version"] != float64(1) {
+	if err != nil || json.Unmarshal(data, &state) != nil || state["schema_version"] != float64(2) {
 		test.Fatalf("missing versioned certificate metadata: %s %v", data, err)
 	}
 }
@@ -343,7 +388,7 @@ func TestIncompleteNativeMaterialsAreNotAutomaticallyReissued(test *testing.T) {
 	if err != nil {
 		test.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(native, "example.crt"), append(certificatePEM, issuerPEM...), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(native, "example.ec256.crt"), append(certificatePEM, issuerPEM...), 0600); err != nil {
 		test.Fatal(err)
 	}
 	var stdout, stderr bytes.Buffer
@@ -368,7 +413,7 @@ func TestIssueRecoversSavedCertificateAfterLegoFailure(test *testing.T) {
 	}
 	native := filepath.Join(lego.NativePath(dataDirectory, configuration.Certificates[0]), "certificates")
 	for _, path := range []string{
-		filepath.Join(native, "example.key"),
+		filepath.Join(native, "example.ec256.key"),
 		filepath.Join(dataDirectory, "certificates", "example", "privkey.pem"),
 		filepath.Join(dataDirectory, "state", "example", "certificate.json"),
 	} {
@@ -472,12 +517,15 @@ func TestHookRejectsForeignIdentityAndPathsWithoutRawErrors(test *testing.T) {
 	directory := filepath.Join(lego.NativePath(dataDirectory, policy), "certificates")
 	for name, value := range map[string]string{
 		"MANAGER_CERT_NAME": policy.Name, "MANAGER_DATA_DIR": dataDirectory, "MANAGER_SERVER": policy.Server,
+		"MANAGER_ACCOUNT_ID": filepath.Base(lego.NativePath(dataDirectory, policy)),
+		"MANAGER_CA_NAME":    policy.AccountIdentity().Name(), "MANAGER_CA_EMAIL": policy.AccountIdentity().Email(),
 		"MANAGER_KEY_TYPE": policy.KeyType, "MANAGER_DOMAINS": strings.Join(policy.Domains, ","),
-		"LEGO_HOOK_CERT_NAME": policy.Name, "LEGO_HOOK_CERT_NAME_SANITIZED": policy.Name,
-		"LEGO_HOOK_ACCOUNT_SERVER": policy.Server, "LEGO_HOOK_CERT_KEY_TYPE": "EC256",
+		"LEGO_HOOK_CERT_NAME":           certificate.NativeName(policy.Name, policy.KeyType),
+		"LEGO_HOOK_CERT_NAME_SANITIZED": certificate.NativeName(policy.Name, policy.KeyType),
+		"LEGO_HOOK_ACCOUNT_SERVER":      policy.Server, "LEGO_HOOK_CERT_KEY_TYPE": "EC256",
 		"LEGO_HOOK_CERT_DOMAINS":     strings.Join(policy.Domains, ","),
-		"LEGO_HOOK_CERT_PATH":        filepath.Join(directory, policy.Name+".crt"),
-		"LEGO_HOOK_CERT_KEY_PATH":    filepath.Join(directory, policy.Name+".key"),
+		"LEGO_HOOK_CERT_PATH":        filepath.Join(directory, certificate.NativeName(policy.Name, policy.KeyType)+".crt"),
+		"LEGO_HOOK_CERT_KEY_PATH":    filepath.Join(directory, certificate.NativeName(policy.Name, policy.KeyType)+".key"),
 		"LEGO_HOOK_ISSUER_CERT_PATH": "", "LEGO_HOOK_CERT_PEM_PATH": "", "LEGO_HOOK_CERT_PFX_PATH": "",
 	} {
 		test.Setenv(name, value)
@@ -633,7 +681,7 @@ func seedNative(test *testing.T, dataDirectory string, policy config.Certificate
 		test.Fatal(err)
 	}
 	for suffix, data := range map[string][]byte{".crt": leaf, ".issuer.crt": issuer, ".key": key} {
-		if err := os.WriteFile(filepath.Join(directory, policy.Name+suffix), data, 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(directory, certificate.NativeName(policy.Name, policy.KeyType)+suffix), data, 0600); err != nil {
 			test.Fatal(err)
 		}
 	}
@@ -738,12 +786,13 @@ func TestPolicyChangesPreservePreviousSnapshotAndIsolateNativeData(test *testing
 			if err := worker.Issue(context.Background(), "example"); err != nil {
 				test.Fatal(err)
 			}
-			oldNative := lego.NativePath(dataDirectory, configuration.Certificates[0])
+			oldPolicy := configuration.Certificates[0]
+			oldNative := filepath.Join(lego.NativePath(dataDirectory, oldPolicy), certificate.NativeName(oldPolicy.Name, oldPolicy.KeyType))
 			path := filepath.Join(dataDirectory, "certificates", "example", "combined.pem")
 			before, _ := os.ReadFile(path)
 			switch change {
 			case "server":
-				configuration.Certificates[0].Server = "https://staging.example.com/directory"
+				reloadFixtureServer(test, filename, configuration, "https://staging.example.com/directory")
 			case "key type":
 				configuration.Certificates[0].KeyType = "ec384"
 			case "SAN":
@@ -757,7 +806,8 @@ func TestPolicyChangesPreservePreviousSnapshotAndIsolateNativeData(test *testing
 			if !bytes.Equal(before, after) {
 				test.Fatal("failed policy change destroyed previous valid snapshot")
 			}
-			if change != "SAN" && oldNative == lego.NativePath(dataDirectory, configuration.Certificates[0]) {
+			newPolicy := configuration.Certificates[0]
+			if change != "SAN" && oldNative == filepath.Join(lego.NativePath(dataDirectory, newPolicy), certificate.NativeName(newPolicy.Name, newPolicy.KeyType)) {
 				test.Fatal("native identity was not isolated")
 			}
 			if data, _ := os.ReadFile(trace); string(data) != "xx" {

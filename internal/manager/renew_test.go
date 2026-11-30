@@ -51,7 +51,7 @@ func TestRenewChecksExistingWithoutChangingMaterial(test *testing.T) {
 		strings.Contains(string(arguments), "--no-random-sleep") || strings.Contains(string(arguments), "--ari-disable") {
 		test.Fatalf("official renewal defaults overridden: %s %v", arguments, err)
 	}
-	resource, err := os.ReadFile(filepath.Join(lego.NativePath(dataDirectory, configuration.Certificates[0]), "certificates", "example.json"))
+	resource, err := os.ReadFile(filepath.Join(lego.NativePath(dataDirectory, configuration.Certificates[0]), "certificates", "example.ec256.json"))
 	if err != nil || strings.Contains(string(resource), "certUrl") || strings.Contains(string(resource), "certStableUrl") {
 		test.Fatalf("resource repair invented ACME URLs: %s %v", resource, err)
 	}
@@ -159,7 +159,7 @@ func TestRenewAndIssueApplyConfigurationDrift(test *testing.T) {
 				case "key-type":
 					configuration.Certificates[0].KeyType = "ec384"
 				case "server":
-					configuration.Certificates[0].Server = "https://other.example/directory"
+					reloadFixtureServer(test, filename, configuration, "https://other.example/directory")
 				}
 				test.Setenv("FIXTURE_MODE", "fail-before")
 				if operationName == "issue" {
@@ -220,7 +220,7 @@ func TestMalformedOrFutureNativeResourceRefusesRenewal(test *testing.T) {
 			if err := operation.Issue(context.Background(), "example"); err != nil {
 				test.Fatal(err)
 			}
-			path := filepath.Join(lego.NativePath(dataDirectory, configuration.Certificates[0]), "certificates", "example.json")
+			path := filepath.Join(lego.NativePath(dataDirectory, configuration.Certificates[0]), "certificates", "example.ec256.json")
 			if err := os.WriteFile(path, []byte(resource), 0600); err != nil {
 				test.Fatal(err)
 			}
@@ -246,8 +246,8 @@ func TestRenewAcceptsAndPreservesOfficialResource(test *testing.T) {
 	if err := operation.Issue(context.Background(), "example"); err != nil {
 		test.Fatal(err)
 	}
-	path := filepath.Join(lego.NativePath(dataDirectory, configuration.Certificates[0]), "certificates", "example.json")
-	resource := []byte(`{"id":"example","domains":["example.com","*.example.com"],"keyType":"EC256","certUrl":"https://ca.example/cert/1","certStableUrl":"","origin":"command"}`)
+	path := filepath.Join(lego.NativePath(dataDirectory, configuration.Certificates[0]), "certificates", "example.ec256.json")
+	resource := []byte(`{"id":"example.ec256","domains":["example.com","*.example.com"],"keyType":"EC256","certUrl":"https://ca.example/cert/1","certStableUrl":"","origin":"command"}`)
 	if err := os.WriteFile(path, resource, 0600); err != nil {
 		test.Fatal(err)
 	}
@@ -323,7 +323,7 @@ func TestFutureSchemaWithIncompatibleFieldsIsPreserved(test *testing.T) {
 		test.Fatal(err)
 	}
 	path := filepath.Join(dataDirectory, "state", "example", "certificate.json")
-	future := []byte(`{"schema_version":2,"domains":{"new":"format"},"files":false}`)
+	future := []byte(`{"schema_version":3,"domains":{"new":"format"},"files":false}`)
 	if err := os.WriteFile(path, future, 0600); err != nil {
 		test.Fatal(err)
 	}
@@ -375,7 +375,7 @@ func TestExpiredMaterialCanBeInspectedAndRenewed(test *testing.T) {
 		test.Fatal(err)
 	}
 	for suffix, data := range map[string][]byte{".crt": append(certificatePEM, issuerPEM...), ".key": privatePEM} {
-		if err := os.WriteFile(filepath.Join(directory, policy.Name+suffix), data, 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(directory, certificate.NativeName(policy.Name, policy.KeyType)+suffix), data, 0600); err != nil {
 			test.Fatal(err)
 		}
 	}
@@ -408,7 +408,7 @@ func TestRenewRefusesCorruptNativeDespiteValidPublishedSnapshot(test *testing.T)
 	if err := operation.Issue(context.Background(), "example"); err != nil {
 		test.Fatal(err)
 	}
-	path := filepath.Join(lego.NativePath(dataDirectory, configuration.Certificates[0]), "certificates", "example.key")
+	path := filepath.Join(lego.NativePath(dataDirectory, configuration.Certificates[0]), "certificates", "example.ec256.key")
 	if err := os.WriteFile(path, []byte("corrupt"), 0600); err != nil {
 		test.Fatal(err)
 	}
@@ -436,7 +436,7 @@ func TestKeyTypeChangeDoesNotInitializeOverPartialNativeData(test *testing.T) {
 	if err := os.MkdirAll(directory, 0700); err != nil {
 		test.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(directory, "example.key"), []byte("partial"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(directory, "example.ec384.key"), []byte("partial"), 0600); err != nil {
 		test.Fatal(err)
 	}
 	if err := operation.Renew(context.Background(), "example", false); err == nil {
@@ -504,7 +504,7 @@ func TestStatusMissingSelectionTextAndDrift(test *testing.T) {
 		test.Fatalf("text status incomplete: %s %s", stdout.String(), stderr.String())
 	}
 	configuration.Certificates[0].Domains = []string{"example.com"}
-	configuration.Certificates[0].Server = "https://new.example/directory"
+	reloadFixtureServer(test, filename, configuration, "https://new.example/directory")
 	statuses, err = operation.Status(context.Background(), "example")
 	if err != nil || len(statuses) != 1 || statuses[0].MatchesConfiguration || statuses[0].State != "configuration_mismatch" ||
 		len(statuses[0].Domains) != 2 || statuses[0].Server == configuration.Certificates[0].Server {

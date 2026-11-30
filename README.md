@@ -138,11 +138,11 @@ daemon 为签发与部署分别保存退避结果、次数及下次时间，部�
 
 | `/data` 内容 | 用途 |
 | --- | --- |
-| `lego/<name>/…` | 按 Server/Key Type 隔离的官方账户、证书及私钥，具体身份目录由 Manager 计算 |
+| `lego/<account-id>/…` | 按 CA 名称、完整 Directory URL 和邮箱共享或隔离账户；证书资源按名称和 Key Type 独立 |
 | `certificates/<name>/cert.pem`、`chain.pem`、`fullchain.pem` | 叶证书、链、完整链 |
 | `certificates/<name>/privkey.pem`、`combined.pem` | 私钥、完整链加私钥，默认 0600 |
 | `state/<name>/…` | 证书元数据、deployments.json、scheduler.json、单份恢复材料等内部状态 |
-| `locks/…` | 证书锁与容器锁；必须随共享目录保持一致 |
+| `locks/…` | 证书锁、账户锁与容器锁；必须随共享目录保持一致 |
 
 完整稳定目录约定及恢复语义见[签发文档](docs/issuance.md)。更换容器或镜像时保留整个 `/data`，不要只复制标准证书。Staging 与生产应使用独立配置、凭据与数据目录；实现也会按 Server 隔离原生身份。显式切换为生产 ACME URL 前验证域名、权限和频率；不要自动生产压测。
 

@@ -137,7 +137,7 @@ func TestDaemonPermanentMaterialFailureResumesOnlyAfterRepair(test *testing.T) {
 	if err := os.MkdirAll(native, 0700); err != nil {
 		test.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(native, "example.crt"), []byte("broken"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(native, "example.ec256.crt"), []byte("broken"), 0600); err != nil {
 		test.Fatal(err)
 	}
 	service := manager.New(configuration, nil)
@@ -726,7 +726,8 @@ func TestDaemonCertificateRetryDeploysRecoveredNewMaterial(test *testing.T) {
 	configuration.Docker.WatchEvents = false
 	executable, _ := os.Executable()
 	configuration.Lego.Binary = executable
-	configuration.Certificates[0].Server += "/changed"
+	filename := saveCLIConfig(test, configuration)
+	reloadFixtureServer(test, filename, configuration, configuration.Certificates[0].Server+"/changed")
 	configuration.Certificates[0].Env["FIXTURE_MODE"] = "fail-before"
 	policy := configuration.Certificates[0]
 	service := manager.New(configuration, nil)

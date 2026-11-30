@@ -16,14 +16,15 @@ import (
 )
 
 func PrepareRenewal(directory string, metadata certificate.Metadata) error {
-	path := filepath.Join(directory, metadata.Name+".json")
+	name := certificate.NativeName(metadata.Name, metadata.KeyType)
+	path := filepath.Join(directory, name+".json")
 	data, err := certificate.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return storage.WriteJSON(path, struct {
 			ID      string   `json:"id"`
 			Domains []string `json:"domains"`
 			KeyType string   `json:"keyType"`
-		}{metadata.Name, metadata.Domains, strings.ToUpper(metadata.KeyType)})
+		}{name, metadata.Domains, strings.ToUpper(metadata.KeyType)})
 	}
 	if err != nil {
 		return err
@@ -47,7 +48,7 @@ func PrepareRenewal(directory string, metadata certificate.Metadata) error {
 		return fmt.Errorf("native resource contains trailing data")
 	}
 	slices.Sort(resource.Domains)
-	if resource.ID != metadata.Name || !slices.Equal(resource.Domains, metadata.Domains) ||
+	if resource.ID != name || !slices.Equal(resource.Domains, metadata.Domains) ||
 		strings.ToLower(resource.KeyType) != metadata.KeyType {
 		return fmt.Errorf("native resource does not match validated materials")
 	}

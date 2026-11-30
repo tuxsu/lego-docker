@@ -34,12 +34,32 @@ type Metadata struct {
 	SchemaVersion int               `json:"schema_version"`
 	Name          string            `json:"name"`
 	Server        string            `json:"server"`
+	CA            CAIdentity        `json:"ca"`
 	Domains       []string          `json:"domains"`
 	KeyType       string            `json:"key_type"`
 	NotBefore     time.Time         `json:"not_before"`
 	NotAfter      time.Time         `json:"not_after"`
 	Fingerprint   string            `json:"fingerprint"`
 	Files         map[string]string `json:"files"`
+}
+
+type CAIdentity struct {
+	Name   string `json:"name"`
+	Server string `json:"server"`
+	Email  string `json:"email"`
+}
+
+func SelectedCA(policy config.Certificate) CAIdentity {
+	identity := policy.AccountIdentity()
+	return CAIdentity{Name: identity.Name(), Server: identity.Server(), Email: identity.Email()}
+}
+
+func (metadata Metadata) MatchesCA(policy config.Certificate) bool {
+	return metadata.SchemaVersion == 2 && metadata.CA == SelectedCA(policy) && metadata.CA.Name != ""
+}
+
+func NativeName(name, keyType string) string {
+	return name + "." + keyType
 }
 
 type Snapshot struct {
@@ -147,7 +167,7 @@ func parse(policy config.Certificate, certificatePEM, issuerPEM, privatePEM []by
 	fullchain := append(bytes.Clone(leafPEM), chainPEM...)
 	snapshot := &Snapshot{
 		Metadata: Metadata{
-			SchemaVersion: 1, Name: policy.Name, Server: policy.Server, Domains: domains, KeyType: actualKeyType,
+			SchemaVersion: 2, Name: policy.Name, Server: policy.Server, CA: SelectedCA(policy), Domains: domains, KeyType: actualKeyType,
 			NotBefore: leaf.NotBefore.UTC(), NotAfter: leaf.NotAfter.UTC(), Files: make(map[string]string),
 		},
 		Files: map[string][]byte{
@@ -225,15 +245,16 @@ func InspectNative(directory string, policy config.Certificate, now time.Time) (
 }
 
 func readNative(directory string, policy config.Certificate, now time.Time, enforcePolicy bool) (*Snapshot, error) {
-	certificatePEM, err := ReadFile(filepath.Join(directory, policy.Name+".crt"))
+	name := NativeName(policy.Name, policy.KeyType)
+	certificatePEM, err := ReadFile(filepath.Join(directory, name+".crt"))
 	if err != nil {
 		return nil, err
 	}
-	privatePEM, err := ReadFile(filepath.Join(directory, policy.Name+".key"))
+	privatePEM, err := ReadFile(filepath.Join(directory, name+".key"))
 	if err != nil {
 		return nil, err
 	}
-	issuerPEM, err := ReadFile(filepath.Join(directory, policy.Name+".issuer.crt"))
+	issuerPEM, err := ReadFile(filepath.Join(directory, name+".issuer.crt"))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
@@ -258,7 +279,7 @@ func (store *Store) readPublished(now time.Time, enforcePolicy bool) (*Snapshot,
 	if err := storage.ReadJSON(store.statePath("certificate.json"), &metadata); err != nil {
 		return nil, err
 	}
-	if metadata.SchemaVersion != 1 {
+	if metadata.SchemaVersion != 1 && metadata.SchemaVersion != 2 {
 		return nil, ErrSchema
 	}
 	policy := config.Certificate{Name: metadata.Name, Server: metadata.Server, KeyType: metadata.KeyType, Domains: metadata.Domains}
@@ -279,6 +300,7 @@ func (store *Store) readPublished(now time.Time, enforcePolicy bool) (*Snapshot,
 	if err != nil {
 		return nil, err
 	}
+	snapshot.Metadata.SchemaVersion, snapshot.Metadata.CA = metadata.SchemaVersion, metadata.CA
 	if metadata.Name != store.policy.Name || !reflect.DeepEqual(snapshot.Metadata, metadata) {
 		return nil, fmt.Errorf("certificate state fingerprint does not match materials")
 	}
@@ -301,7 +323,8 @@ func (store *Store) readRecovery(now time.Time, enforcePolicy bool) (*Snapshot, 
 		return nil, fmt.Errorf("invalid recovery metadata")
 	}
 	var metadata Metadata
-	if err := json.Unmarshal(block.Bytes, &metadata); err != nil || metadata.SchemaVersion != 1 || metadata.Name != store.policy.Name {
+	if err := json.Unmarshal(block.Bytes, &metadata); err != nil ||
+		(metadata.SchemaVersion != 1 && metadata.SchemaVersion != 2) || metadata.Name != store.policy.Name {
 		return nil, fmt.Errorf("invalid recovery identity or schema")
 	}
 	var certificatePEM, privatePEM []byte
@@ -322,7 +345,8 @@ func (store *Store) readRecovery(now time.Time, enforcePolicy bool) (*Snapshot, 
 	if err != nil {
 		return nil, err
 	}
-	if metadata.Fingerprint != snapshot.Metadata.Fingerprint {
+	snapshot.Metadata.SchemaVersion, snapshot.Metadata.CA = metadata.SchemaVersion, metadata.CA
+	if !reflect.DeepEqual(metadata, snapshot.Metadata) {
 		return nil, fmt.Errorf("recovery fingerprint does not match materials")
 	}
 	return snapshot, nil
@@ -331,7 +355,7 @@ func (store *Store) readRecovery(now time.Time, enforcePolicy bool) (*Snapshot, 
 func (store *Store) matches(snapshot *Snapshot) bool {
 	domains := slices.Clone(store.policy.Domains)
 	slices.Sort(domains)
-	return snapshot.Metadata.Server == store.policy.Server && snapshot.Metadata.KeyType == store.policy.KeyType &&
+	return snapshot.Metadata.MatchesCA(store.policy) && snapshot.Metadata.KeyType == store.policy.KeyType &&
 		slices.Equal(snapshot.Metadata.Domains, domains)
 }
 
@@ -369,7 +393,7 @@ func (store *Store) Publish(snapshot *Snapshot, now time.Time) error {
 		return err
 	}
 	previous, _ := store.readPublished(now, true)
-	if previous != nil && previous.Metadata.Fingerprint == snapshot.Metadata.Fingerprint && previous.Metadata.Server == snapshot.Metadata.Server {
+	if previous != nil && reflect.DeepEqual(previous.Metadata, snapshot.Metadata) {
 		return nil
 	}
 	if previous == nil {
@@ -400,7 +424,7 @@ func (store *Store) checkSchema() error {
 		return nil
 	}
 	var version int
-	if json.Unmarshal(envelope.SchemaVersion, &version) != nil || version != 1 {
+	if json.Unmarshal(envelope.SchemaVersion, &version) != nil || (version != 1 && version != 2) {
 		return ErrSchema
 	}
 	return nil

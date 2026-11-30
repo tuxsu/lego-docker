@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"lego-manager/internal/certificate"
 	"lego-manager/internal/lego"
 	"lego-manager/internal/manager"
 	"lego-manager/internal/storage"
@@ -94,12 +95,12 @@ func TestDeployReconcilesEachChangedInputIndependently(test *testing.T) {
 						test.Fatal(err)
 					}
 					for suffix, data := range map[string][]byte{".crt": append(cert, issuer...), ".issuer.crt": issuer, ".key": key} {
-						if err := os.WriteFile(filepath.Join(directory, policy.Name+suffix), data, 0600); err != nil {
+						if err := os.WriteFile(filepath.Join(directory, certificate.NativeName(policy.Name, policy.KeyType)+suffix), data, 0600); err != nil {
 							test.Fatal(err)
 						}
 					}
 				} else {
-					filename := filepath.Join(directory, policy.Name+".key")
+					filename := filepath.Join(directory, certificate.NativeName(policy.Name, policy.KeyType)+".key")
 					data, err := os.ReadFile(filename)
 					if err != nil {
 						test.Fatal(err)

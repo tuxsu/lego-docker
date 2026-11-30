@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -17,14 +18,20 @@ import (
 
 	"go.uber.org/zap"
 
+	"lego-manager/internal/certificate"
 	"lego-manager/internal/config"
 	"lego-manager/internal/logging"
 	"lego-manager/internal/storage"
 )
 
 func NativePath(dataDirectory string, policy config.Certificate) string {
-	identity := sha256.Sum256([]byte(policy.Server))
-	return filepath.Join(dataDirectory, "lego", policy.Name, hex.EncodeToString(identity[:]), policy.KeyType)
+	return filepath.Join(dataDirectory, "lego", AccountID(certificate.SelectedCA(policy)))
+}
+
+func AccountID(identity certificate.CAIdentity) string {
+	encoded, _ := json.Marshal(identity)
+	digest := sha256.Sum256(encoded)
+	return hex.EncodeToString(digest[:])
 }
 
 func Run(ctx context.Context, binary, dataDirectory string, policy config.Certificate, logger *zap.Logger) error {
@@ -35,9 +42,17 @@ func Renew(ctx context.Context, binary, dataDirectory string, policy config.Cert
 	return run(ctx, binary, dataDirectory, policy, logger, force)
 }
 
-func run(ctx context.Context, binary, dataDirectory string, policy config.Certificate, logger *zap.Logger, force bool) error {
+func run(ctx context.Context, binary, dataDirectory string, policy config.Certificate, logger *zap.Logger, force bool) (result error) {
 	directory := NativePath(dataDirectory, policy)
 	if err := storage.EnsureDir(directory); err != nil {
+		return err
+	}
+	release, err := storage.Lock(ctx, filepath.Join(dataDirectory, "locks", "accounts", filepath.Base(directory)+".lock"))
+	if err != nil {
+		return err
+	}
+	defer func() { result = errors.Join(result, release()) }()
+	if err := prepareAccount(directory, policy); err != nil {
 		return err
 	}
 	executable, err := os.Executable()
@@ -48,8 +63,9 @@ func run(ctx context.Context, binary, dataDirectory string, policy config.Certif
 		return fmt.Errorf("Lego deploy-hook requires a Manager executable path without whitespace")
 	}
 	arguments := []string{
-		"run", "--path", directory, "--server", policy.Server, "--email", policy.Email,
-		"--dns", policy.DNS, "--key-type", strings.ToUpper(policy.KeyType), "--cert.name", policy.Name,
+		"run", "--path", directory, "--server", policy.AccountIdentity().Server(), "--email", policy.AccountIdentity().Email(),
+		"--account-id", filepath.Base(directory),
+		"--dns", policy.DNS, "--key-type", strings.ToUpper(policy.KeyType), "--cert.name", certificate.NativeName(policy.Name, policy.KeyType),
 		"--accept-tos", "--force-cert-domains", "--deploy-hook", executable + " hook",
 	}
 	for _, domain := range policy.Domains {
@@ -88,7 +104,7 @@ func run(ctx context.Context, binary, dataDirectory string, policy config.Certif
 		}
 		return errors.Join(fmt.Errorf("Lego process could not complete: %w", waitErr), closeErr)
 	}
-	return errors.Join(ctx.Err(), closeErr)
+	return errors.Join(ctx.Err(), closeErr, validateAccount(directory, policy))
 }
 
 func environment(dataDirectory string, policy config.Certificate) []string {
@@ -112,7 +128,10 @@ func environment(dataDirectory string, policy config.Certificate) []string {
 	}
 	values["MANAGER_CERT_NAME"] = policy.Name
 	values["MANAGER_DATA_DIR"] = dataDirectory
-	values["MANAGER_SERVER"] = policy.Server
+	values["MANAGER_SERVER"] = policy.AccountIdentity().Server()
+	values["MANAGER_ACCOUNT_ID"] = filepath.Base(NativePath(dataDirectory, policy))
+	values["MANAGER_CA_NAME"] = policy.AccountIdentity().Name()
+	values["MANAGER_CA_EMAIL"] = policy.AccountIdentity().Email()
 	values["MANAGER_KEY_TYPE"] = policy.KeyType
 	values["MANAGER_DOMAINS"] = strings.Join(policy.Domains, ",")
 	environment := make([]string, 0, len(values))

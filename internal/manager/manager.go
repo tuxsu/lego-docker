@@ -100,7 +100,7 @@ func (manager *Manager) issueLocked(ctx context.Context, policy config.Certifica
 	}
 	if errors.Is(nativeError, os.ErrNotExist) {
 		for _, suffix := range []string{".crt", ".key", ".issuer.crt", ".json"} {
-			if _, err := os.Lstat(filepath.Join(directory, policy.Name+suffix)); !errors.Is(err, os.ErrNotExist) {
+			if _, err := os.Lstat(filepath.Join(directory, certificate.NativeName(policy.Name, policy.KeyType)+suffix)); !errors.Is(err, os.ErrNotExist) {
 				return permanent(fmt.Errorf("native materials are incomplete; refusing automatic issuance"))
 			}
 		}
@@ -108,7 +108,7 @@ func (manager *Manager) issueLocked(ctx context.Context, policy config.Certifica
 	if nativeError != nil && !errors.Is(nativeError, os.ErrNotExist) && !errors.Is(nativeError, certificate.ErrPolicy) {
 		return permanent(fmt.Errorf("native materials are invalid; recover before issuance: %w", nativeError))
 	}
-	resource := filepath.Join(directory, policy.Name+".json")
+	resource := filepath.Join(directory, certificate.NativeName(policy.Name, policy.KeyType)+".json")
 	if _, err := os.Lstat(resource); err == nil {
 		var metadata map[string]any
 		if err := storage.ReadJSON(resource, &metadata); err != nil {

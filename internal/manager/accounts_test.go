@@ -1,0 +1,368 @@
+package manager_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"lego-manager/internal/certificate"
+	"lego-manager/internal/cli"
+	"lego-manager/internal/config"
+	"lego-manager/internal/lego"
+	"lego-manager/internal/manager"
+)
+
+func reloadFixtureServer(test *testing.T, filename string, configuration *config.Config, server string) {
+	test.Helper()
+	data, err := os.ReadFile(filename)
+	if err != nil {
+		test.Fatal(err)
+	}
+	data = []byte(strings.ReplaceAll(string(data), configuration.Certificates[0].AccountIdentity().Server(), server))
+	if err := os.WriteFile(filename, data, 0600); err != nil {
+		test.Fatal(err)
+	}
+	updated, err := config.Load(filename, config.Overrides{})
+	if err != nil {
+		test.Fatal(err)
+	}
+	*configuration = *updated
+}
+
+func TestAccountIdentityChangesIsolateRegistration(test *testing.T) {
+	for _, change := range []struct{ old, value string }{
+		{"name: primary", "name: another"},
+		{"admin@example.com", "another@example.com"},
+		{"https://acme-v02.api.letsencrypt.org/directory", "https://other.example/directory"},
+		{"https://acme-v02.api.letsencrypt.org/directory", "https://acme-v02.api.letsencrypt.org/another-directory"},
+		{"key_type: ec256", "key_type: ec384"},
+	} {
+		test.Run(change.value, func(test *testing.T) {
+			filename, dataDirectory, trace := fixtureConfig(test)
+			for attempt := 0; attempt < 2; attempt++ {
+				var stdout, stderr bytes.Buffer
+				if cli.Execute(context.Background(), []string{"issue", "--no-deploy", "--config", filename}, &stdout, &stderr) != 0 {
+					test.Fatalf("issue failed: %s %s", stdout.String(), stderr.String())
+				}
+				if attempt == 0 {
+					data, err := os.ReadFile(filename)
+					if err != nil {
+						test.Fatal(err)
+					}
+					if err := os.WriteFile(filename, []byte(strings.ReplaceAll(string(data), change.old, change.value)), 0600); err != nil {
+						test.Fatal(err)
+					}
+				}
+			}
+			expected := "rr"
+			if change.old == "key_type: ec256" {
+				expected = "r"
+			}
+			if registrations, err := os.ReadFile(trace + ".registrations"); err != nil || string(registrations) != expected {
+				test.Fatalf("registration isolation failed: %q %v", registrations, err)
+			}
+			accounts, err := filepath.Glob(filepath.Join(dataDirectory, "lego", "*", "accounts", "*", "*", "account.json"))
+			if err != nil || len(accounts) != len(expected) {
+				test.Fatalf("previous account files were not preserved: %v %v", accounts, err)
+			}
+		})
+	}
+}
+
+func TestUsedAccountFaultNeverSilentlyRegistersAgain(test *testing.T) {
+	for _, fault := range []string{"missing JSON", "invalid JSON", "missing key", "invalid key", "missing registration", "invalid registration", "wrong identity", "missing marker", "future state"} {
+		test.Run(fault, func(test *testing.T) {
+			filename, dataDirectory, trace := fixtureConfig(test)
+			configuration, err := config.Load(filename, config.Overrides{})
+			if err != nil {
+				test.Fatal(err)
+			}
+			worker := manager.New(configuration, nil)
+			if err := worker.Issue(context.Background(), "example"); err != nil {
+				test.Fatal(err)
+			}
+			root := lego.NativePath(dataDirectory, configuration.Certificates[0])
+			accounts, err := filepath.Glob(filepath.Join(root, "accounts", "*", "*", "account.json"))
+			if err != nil || len(accounts) != 1 {
+				test.Fatalf("account fixture missing: %v %v", accounts, err)
+			}
+			recordPath := accounts[0]
+			keyPath := filepath.Join(filepath.Dir(recordPath), filepath.Base(root)+".key")
+			originalRecord, _ := os.ReadFile(recordPath)
+			originalKey, _ := os.ReadFile(keyPath)
+			switch fault {
+			case "missing JSON":
+				err = os.Remove(recordPath)
+			case "invalid JSON":
+				err = os.WriteFile(recordPath, []byte("{broken"), 0600)
+			case "missing key":
+				err = os.Remove(keyPath)
+			case "invalid key":
+				err = os.WriteFile(keyPath, []byte("invalid-private-key"), 0600)
+			case "missing registration", "invalid registration", "wrong identity":
+				var record map[string]any
+				if err := json.Unmarshal(originalRecord, &record); err != nil {
+					test.Fatal(err)
+				}
+				switch fault {
+				case "missing registration":
+					record["registration"] = nil
+				case "invalid registration":
+					record["registration"] = map[string]string{"uri": "/relative-account"}
+				case "wrong identity":
+					record["email"] = "different@example.com"
+				}
+				data, _ := json.Marshal(record)
+				err = os.WriteFile(recordPath, data, 0600)
+			case "missing marker":
+				err = os.Remove(filepath.Join(root, "account-state.json"))
+			case "future state":
+				err = os.WriteFile(filepath.Join(root, "account-state.json"), []byte(`{"schema_version":99}`), 0600)
+			}
+			if err != nil {
+				test.Fatal(err)
+			}
+			beforeRecord, _ := os.ReadFile(recordPath)
+			beforeKey, _ := os.ReadFile(keyPath)
+			if err := worker.Renew(context.Background(), "example", false); err == nil {
+				test.Fatal("account fault reached successful ordinary issuance")
+			}
+			afterRecord, _ := os.ReadFile(recordPath)
+			afterKey, _ := os.ReadFile(keyPath)
+			if !bytes.Equal(beforeRecord, afterRecord) || !bytes.Equal(beforeKey, afterKey) {
+				test.Fatal("account fault destroyed or replaced diagnostic material")
+			}
+			if calls, _ := os.ReadFile(trace); string(calls) != "x" {
+				test.Fatalf("unsafe account reached Lego again: %q", calls)
+			}
+			if registrations, _ := os.ReadFile(trace + ".registrations"); string(registrations) != "r" {
+				test.Fatalf("account fault registered a replacement: %q", registrations)
+			}
+			if !strings.Contains(fault, "key") && !bytes.Equal(originalKey, afterKey) {
+				test.Fatal("original valid account key changed")
+			}
+		})
+	}
+}
+
+func TestAccountFirstUseSerializesAcrossRealCLIProcesses(test *testing.T) {
+	filename, _, trace := fixtureConfig(test)
+	data, err := os.ReadFile(filename)
+	if err != nil {
+		test.Fatal(err)
+	}
+	data = append(data, []byte("  - name: second\n    domains: [second.example.com]\n    env:\n      FIXTURE_PROCESS: lego\n      FIXTURE_TRACE: "+trace+"\n      CF_DNS_API_TOKEN: fixture-secret\n")...)
+	if err := os.WriteFile(filename, data, 0600); err != nil {
+		test.Fatal(err)
+	}
+	ready, release := filepath.Join(test.TempDir(), "account-ready"), filepath.Join(test.TempDir(), "account-release")
+	test.Setenv("FIXTURE_ACCOUNT_READY", ready)
+	test.Setenv("FIXTURE_ACCOUNT_RELEASE", release)
+	executable, err := os.Executable()
+	if err != nil {
+		test.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	var firstOutput, secondOutput bytes.Buffer
+	first := exec.CommandContext(ctx, executable, "issue", "--no-deploy", "--name", "example", "--config", filename)
+	first.Env = append(os.Environ(), "FIXTURE_PROCESS=cli")
+	first.Stdout, first.Stderr = &firstOutput, &firstOutput
+	if err := first.Start(); err != nil {
+		test.Fatal(err)
+	}
+	firstDone := make(chan error, 1)
+	go func() { firstDone <- first.Wait() }()
+	waitFor := func(path string) {
+		test.Helper()
+		for {
+			if _, err := os.Stat(path); err == nil {
+				return
+			}
+			select {
+			case <-ctx.Done():
+				test.Fatalf("process did not reach rendezvous: %v", ctx.Err())
+			case <-time.After(10 * time.Millisecond):
+			}
+		}
+	}
+	waitFor(ready)
+	secondReady := filepath.Join(test.TempDir(), "second-ready")
+	second := exec.CommandContext(ctx, executable, "issue", "--no-deploy", "--name", "second", "--config", filename)
+	second.Env = append(os.Environ(), "FIXTURE_PROCESS=cli", "FIXTURE_CLI_READY="+secondReady)
+	second.Stdout, second.Stderr = &secondOutput, &secondOutput
+	if err := second.Start(); err != nil {
+		test.Fatal(err)
+	}
+	secondDone := make(chan error, 1)
+	go func() { secondDone <- second.Wait() }()
+	waitFor(secondReady)
+	select {
+	case err := <-secondDone:
+		test.Fatalf("second process did not wait for account initialization: %v %s", err, secondOutput.String())
+	case <-time.After(150 * time.Millisecond):
+	}
+	if calls, _ := os.ReadFile(trace); string(calls) != "x" {
+		test.Fatalf("account lock allowed overlapping first-use subprocesses: %q", calls)
+	}
+	if err := os.WriteFile(release, []byte("release"), 0600); err != nil {
+		test.Fatal(err)
+	}
+	if err := <-firstDone; err != nil {
+		test.Fatalf("first process failed: %v %s", err, firstOutput.String())
+	}
+	if err := <-secondDone; err != nil {
+		test.Fatalf("second process failed: %v %s", err, secondOutput.String())
+	}
+	if registrations, _ := os.ReadFile(trace + ".registrations"); string(registrations) != "r" {
+		test.Fatalf("concurrent first use registered more than once: %q", registrations)
+	}
+}
+
+func TestWaitingForSharedAccountLockSupportsCancellation(test *testing.T) {
+	filename, _, trace := fixtureConfig(test)
+	data, err := os.ReadFile(filename)
+	if err != nil {
+		test.Fatal(err)
+	}
+	data = append(data, []byte("  - name: second\n    domains: [second.example.com]\n    env:\n      FIXTURE_PROCESS: lego\n      FIXTURE_TRACE: "+trace+"\n      CF_DNS_API_TOKEN: fixture-secret\n")...)
+	if err := os.WriteFile(filename, data, 0600); err != nil {
+		test.Fatal(err)
+	}
+	ready, release := filepath.Join(test.TempDir(), "account-ready"), filepath.Join(test.TempDir(), "account-release")
+	test.Setenv("FIXTURE_ACCOUNT_READY", ready)
+	test.Setenv("FIXTURE_ACCOUNT_RELEASE", release)
+	configuration, err := config.Load(filename, config.Overrides{})
+	if err != nil {
+		test.Fatal(err)
+	}
+	firstContext, cancelFirst := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelFirst()
+	firstDone := make(chan error, 1)
+	go func() { firstDone <- manager.New(configuration, nil).Issue(firstContext, "example") }()
+	for {
+		if _, err := os.Stat(ready); err == nil {
+			break
+		}
+		select {
+		case <-firstContext.Done():
+			test.Fatal("first process did not acquire the account lock")
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	if err := manager.New(configuration, nil).Issue(ctx, "second"); !errors.Is(err, context.DeadlineExceeded) {
+		test.Fatalf("account lock ignored cancellation: %v", err)
+	}
+	if calls, _ := os.ReadFile(trace); string(calls) != "x" {
+		test.Fatalf("canceled account waiter started Lego: %q", calls)
+	}
+	if err := os.WriteFile(release, []byte("release"), 0600); err != nil {
+		test.Fatal(err)
+	}
+	if err := <-firstDone; err != nil {
+		test.Fatal(err)
+	}
+}
+
+func TestLegacySnapshotRetainsUnknownCAProvenance(test *testing.T) {
+	filename, dataDirectory, trace := fixtureConfig(test)
+	configuration, err := config.Load(filename, config.Overrides{})
+	if err != nil {
+		test.Fatal(err)
+	}
+	worker := manager.New(configuration, nil)
+	if err := worker.Issue(context.Background(), "example"); err != nil {
+		test.Fatal(err)
+	}
+	policy := configuration.Certificates[0]
+	state := filepath.Join(dataDirectory, "state", "example", "certificate.json")
+	data, err := os.ReadFile(state)
+	if err != nil {
+		test.Fatal(err)
+	}
+	var metadata certificate.Metadata
+	if err := json.Unmarshal(data, &metadata); err != nil {
+		test.Fatal(err)
+	}
+	metadata.SchemaVersion, metadata.CA = 1, certificate.CAIdentity{}
+	data, _ = json.Marshal(metadata)
+	if err := os.WriteFile(state, data, 0600); err != nil {
+		test.Fatal(err)
+	}
+	native := filepath.Join(lego.NativePath(dataDirectory, policy), "certificates")
+	for _, suffix := range []string{".crt", ".key", ".issuer.crt"} {
+		if err := os.Remove(filepath.Join(native, certificate.NativeName(policy.Name, policy.KeyType)+suffix)); err != nil {
+			test.Fatal(err)
+		}
+	}
+	if err := os.Remove(filepath.Join(dataDirectory, "state", "example", "recovery.pem")); err != nil {
+		test.Fatal(err)
+	}
+	store := certificate.NewStore(dataDirectory, policy)
+	recorded, err := store.Inspect(native, time.Now())
+	if err != nil || recorded.CA.Name != "" || recorded.MatchesCA(policy) {
+		test.Fatalf("legacy provenance was inferred from current configuration: %+v %v", recorded, err)
+	}
+	if _, err := worker.Snapshot(context.Background(), "example"); err == nil {
+		test.Fatal("legacy snapshot was accepted as current CA provenance")
+	}
+	after, err := os.ReadFile(state)
+	if err != nil || !bytes.Equal(data, after) {
+		test.Fatal("unknown provenance was rewritten as current identity")
+	}
+	if calls, _ := os.ReadFile(trace); string(calls) != "x" {
+		test.Fatalf("legacy inspection unexpectedly invoked Lego: %q", calls)
+	}
+	if _, err := os.Stat(state); errors.Is(err, os.ErrNotExist) {
+		test.Fatal("legacy snapshot evidence was removed")
+	}
+}
+
+func TestSharedAccountIssueReusesRegistrationAcrossCertificates(test *testing.T) {
+	filename, dataDirectory, trace := fixtureConfig(test)
+	data, err := os.ReadFile(filename)
+	if err != nil {
+		test.Fatal(err)
+	}
+	data = append(data, []byte("  - name: second\n    domains: [second.example.com]\n    key_type: ec384\n    env:\n      FIXTURE_PROCESS: lego\n      FIXTURE_TRACE: "+trace+"\n      CF_DNS_API_TOKEN: fixture-secret\n")...)
+	if err := os.WriteFile(filename, data, 0600); err != nil {
+		test.Fatal(err)
+	}
+	for attempt := 0; attempt < 2; attempt++ {
+		var stdout, stderr bytes.Buffer
+		if code := cli.Execute(context.Background(), []string{"issue", "--no-deploy", "--config", filename}, &stdout, &stderr); code != 0 {
+			test.Fatalf("issue exit=%d: %s %s", code, stdout.String(), stderr.String())
+		}
+	}
+	registrations, err := os.ReadFile(trace + ".registrations")
+	if err != nil || string(registrations) != "r" {
+		test.Fatalf("two certificates must share one registration: %q %v", registrations, err)
+	}
+	first, err := os.ReadFile(filepath.Join(dataDirectory, "certificates", "example", "privkey.pem"))
+	if err != nil {
+		test.Fatal(err)
+	}
+	second, err := os.ReadFile(filepath.Join(dataDirectory, "certificates", "second", "privkey.pem"))
+	if err != nil || bytes.Equal(first, second) {
+		test.Fatalf("certificate private keys must remain independent: %v", err)
+	}
+	if calls, _ := os.ReadFile(trace); string(calls) != "xx" {
+		test.Fatalf("repeat issue must reuse both snapshots: %q", calls)
+	}
+	for _, name := range []string{"example", "second"} {
+		state, err := os.ReadFile(filepath.Join(dataDirectory, "state", name, "certificate.json"))
+		if err != nil || !strings.Contains(string(state), `"name":"primary"`) ||
+			!strings.Contains(string(state), `"email":"admin@example.com"`) {
+			test.Fatalf("snapshot must record its CA identity: %s %v", state, err)
+		}
+	}
+}

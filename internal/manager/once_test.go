@@ -232,7 +232,7 @@ func TestOnceSelectsIssuanceForPolicyDriftWithoutForce(test *testing.T) {
 			case "key-type":
 				configuration.Certificates[0].KeyType = "ec384"
 			case "server":
-				configuration.Certificates[0].Server = "https://staging.invalid/directory"
+				reloadFixtureServer(test, filename, configuration, "https://staging.invalid/directory")
 			}
 			if err := service.Once(context.Background(), "example"); err != nil {
 				test.Fatal(err)

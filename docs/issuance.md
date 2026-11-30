@@ -12,8 +12,9 @@ No subcommand and `once` have the same behavior. For each selected certificate,
 Manager recovers usable data, issues when missing or when policy requires new
 material, and otherwise performs one ordinary Lego renewal check. A certificate
 issued in this round does not receive another renewal check in the same round.
-Matching account data and certificate resources are reused. Server and Key Type
-changes use their isolated native identities without forcing renewal.
+Matching account data and certificate resources are reused. CA name, complete
+Directory URL and account email select the shared account. Key Type changes use
+separate certificate resources without changing that account or forcing renewal.
 
 The certificate round finishes for all selected names before available snapshots
 are deployed. An independent certificate or deployment failure does not cancel
@@ -57,13 +58,22 @@ Provider credentials override inherited values. The Manager executable path must
 contain no whitespace because the verified Lego Hook parser uses whitespace
 splitting rather than shell quoting.
 
-Native data is stored in
-`<data>/lego/<name>/<sha256(exact effective server URL)>/<key_type>/`.
-The server digest isolates accounts as well as certificates. A Key Type change
-uses another native identity because ordinary Lego renewal does not guarantee
-immediate replacement for that change. Keep this whole native directory, including
-accounts and resources, on persistent storage. Do not initialize a separate
-default-domain-named certificate and expect Manager to discover it automatically.
+Native data is stored in `<data>/lego/<account-id>/`, where `account-id` is the
+SHA-256 digest of the JSON CA identity (`name`, exact `server`, `email`).
+All certificates selecting that identity share this `--path` and the explicit
+`--account-id`. Official Lego stores `account.json` and `<account-id>.key` together
+under `accounts/<sanitized-server-host>/<account-id>/`; Manager verifies the saved
+identity, registration and private key before reusing an account. Leaf resources
+use `certificates/<managed-name>.<key_type>.*`, so names and Key Types retain
+independent certificate keys while sharing one account key.
+
+Manager writes `account-state.json` before the first child process. An existing
+marker or account directory prevents missing, invalid or unregistered account
+files from being treated as a fresh account. Ordinary issuance refuses these
+states and preserves diagnostic material; restoring the original account is
+handled by the account-recovery workflow. Keep this whole native directory,
+including accounts, marker and resources, on persistent storage. Do not initialize
+a separate default-domain-named certificate and expect discovery automatically.
 
 Manager validates actual PEM material, independent of Lego resource JSON or Hook
 success. Matching valid material is reused before invoking Lego. Missing or
@@ -85,13 +95,16 @@ The fixed published directory is `<data>/certificates/<name>/`:
 | `privkey.pem` | Matching unencrypted private key | 0600 |
 | `combined.pem` | Full chain followed by private key | 0600 |
 
-`<data>/state/<name>/certificate.json` contains schema version 1, the managed
-identity, exact domains, validity, Key Type, per-file SHA-256 digests and an
-aggregate content fingerprint. It contains no private key or Provider credentials.
+`<data>/state/<name>/certificate.json` contains schema version 2, the managed
+identity, selected CA name, exact Directory URL, email, domains, validity, Key Type,
+per-file SHA-256 digests and an aggregate content fingerprint. It contains no
+private key, EAB or Provider credentials. Schema 1 published and recovery material
+remains readable with unknown CA provenance; current configuration never supplies
+missing provenance, and such material does not match the selected CA.
 The internal Hook validates the official identity and material paths, then writes
 `hook.json` with the same secret-free metadata. Its fingerprint is a change hint,
 not an instruction to issue or deploy. Hook processing does not acquire the
-parent's certificate lock.
+parent's certificate or account lock.
 
 Publication computes and validates all output bytes before replacing files
 individually with the shared atomic-write primitive. `certificate.json` is
@@ -103,7 +116,12 @@ with the current snapshot. This is recovery storage, not a history of versions.
 Back it up and protect it as private-key material.
 
 Manager readers and writers use `<data>/locks/<name>.lock`; lock files remain in
-place. External readers do not participate in that lock. Mount the parent
+place. Lego execution then acquires `<data>/locks/accounts/<account-id>.lock` and
+holds it through account validation, child execution and final account validation.
+The order is global concurrency slot, certificate lock, account lock. Account
+waiting uses the task context and supports cancellation. The account lock is
+released before deployment acquires any container lock. Hook processing does not
+reacquire either parent lock. External readers do not participate in those locks. Mount the parent
 certificate directory into a consuming container, rather than individual files:
 atomic replacement changes an inode, so an individual file bind mount may
 continue to expose its old contents. Fixed paths and per-file replacement do not
@@ -137,8 +155,9 @@ needed for the process-fixture suite.
   its own certificate lock through recovery, remote operations and state commit;
   it must not call Snapshot while holding that same lock.
 - `lego.NativePath(dataDirectory string, policy config.Certificate) string` is the
-  shared native identity; `lego.Run(ctx, binary, dataDirectory, policy, logger)`
-  owns process execution, environment, bounded streams and descendant cleanup.
+  shared account directory; `lego.Run(ctx, binary, dataDirectory, policy, logger)`
+  owns the account lock, account guard, process execution, environment, bounded
+  streams and descendant cleanup.
   It does not acquire the certificate lock or publish standard material.
 - `certificate.NewStore(root, policy)` returns a Store whose `Recover(nativeDir,
   now)` and `Publish(snapshot, now)` methods require the caller's certificate lock.
@@ -148,7 +167,10 @@ needed for the process-fixture suite.
   differs from current policy; `ErrSchema` identifies unsupported state.
 - `certificate.Snapshot` exposes `Metadata` and five normalized `Files` buffers.
   Treat these as immutable after validation. `Metadata.Fingerprint` identifies
-  exported content; `Metadata.Server` separately identifies the issuing server.
+  exported content; `Metadata.CA` records the non-sensitive selected CA identity.
+  `Metadata.MatchesCA(policy)` compares provenance against the immutable loaded
+  identity. `certificate.NativeName(name, keyType)` is the one native resource
+  naming rule shared by the Store, Lego argv, renewal and Hook.
 
 ## Renewal and configuration changes
 

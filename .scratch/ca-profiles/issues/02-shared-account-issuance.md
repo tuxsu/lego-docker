@@ -6,7 +6,7 @@ Blocked by: 01
 
 Type: task
 
-Status: ready-for-agent
+Status: claimed
 
 Spec: [具名多 CA 配置与共享 ACME 账户](../spec.md)
 
