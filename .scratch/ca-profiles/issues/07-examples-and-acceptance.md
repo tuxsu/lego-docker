@@ -34,3 +34,9 @@ User stories: 54–58; integration coverage: 1–53.
 ## Verification
 
 直接依赖 03、04、05、06；01 和 02 已被这些依赖覆盖，不增加冗余直接阻塞。验收可复用各票已验证且内容／环境仍适用的证据，组合行为必须单独证明。报告中的未执行项保持未执行，不能因文档完成而标为通过。
+
+## Comments
+
+2026-12-01：整体验收前发现独立镜像 fixture 的账户格式尚未跟进共享账户。`tests/image/fixture/main.go` 的 `issueOffline` 只写 `accounts/offline.json`，内容为 `{"offline":true}`，没有原生账户身份、注册信息或账户私钥。现有测试直接调用该 helper 并检查占位文件保留，没有经过 Manager 的账户预检，因此不能证明首次运行后的账户复用。此为源码核对发现，尚未运行 Linux 验收。
+
+本票需要先通过同一独立 fixture 和公开 CLI／Manager 入口复现首次运行后再次检查的失败，再更新 fixture 的固定 Lego v5 原生账户结构并验证复用。保留镜像 fixture 与主 Manager fixture 的独立性，不以仅更新占位 JSON 或重复私有路径计算代替行为证明；Windows 可执行的回归与尚未执行的 Linux／s6 验收分别记录。
