@@ -1,0 +1,52 @@
+# Lego Manager 设计访谈
+
+## Notes
+
+- 当前阶段：用户显式调用 to-spec，已将访谈结果合成为 `spec.md` 并发布到本地 tracker，Status 为 ready-for-agent；本轮不启动业务实现。
+- 2026-11-30 初次检查时只有代理说明和既有 Docker SDK 研究记录，未见 Go 实现、go.mod 或测试代码。
+- 本次规格生成时已出现 `internal/docker` Adapter 与测试制品，以及 `.scratch/lego-manager/issues/02-docker-sdk.md`；本轮未修改这些制品。票据记录的仓库外 fixture 验证不能代表完整项目通过，后续接入真实模块和日志后需重新验证。
+- 图项目：E-lego-docker，Tier 2，初始 generation 为 2026-11-30T06:34:20Z。目录与已读文档核对无已记录缺口；`.git` 明确排除。
+- 本次复核图 generation 为 2026-11-30T06:53:03Z；现有配置文档、规格、ADR、研究票据及抽查测试路径覆盖无已记录缺口。读取了 Docker mockClient、Label/StartedAt 和 argv/非零退出码测试的实际源码，未执行测试。
+
+## Decisions-so-far
+
+- 核心定位为 Lego CLI 的 Docker Certificate Orchestrator；不引入 Lego 签发库、不重新实现 ACME。
+- 签发、部署协调、Docker 事件分离；事件和部署失败不能触发新签发。
+- 运行目标为 Linux；当前 Windows 环境不运行任何 Docker 操作，也不使用 WSL。
+- 交付架构包括 amd64、arm64、arm32；Lego 官方制品已核实支持 arm/v7，具体采用的 arm32 变体待第二轮确认。
+- 使用 Go、官方 Lego 二进制、Docker Go SDK、s6-overlay v3、Alpine、Cobra、robfig/cron/v3、Zap、YAML、JSON 与 flock。
+- CLI、daemon 和 Hook 共用持久化数据；Hook 不重新获取父进程持有的证书锁。
+- 术语已记录至根目录 `GLOSSARY.md`。
+- 第一轮五项均由用户确认：二进制及镜像默认为 once，完成后退出；Compose 显式 daemon；通用容器复制接受非事务更新；拒绝潜在覆盖冲突；共享数据保证限定同主机可靠本地文件系统；`renew --force` 必须指定 `--name`，`deploy --force` 可处理全部证书。
+- 第二轮已确认：配置域名集合精确生效；单次命令只执行一轮并汇总失败；arm32 采用 linux/arm/v7。
+- 用户否决版本管理的复杂性：不使用版本目录、当前版本链接切换或历史版本管理，改为固定标准证书目录。
+- 用户新增明确编码要求：编码设计尽量优先采用 codebase-design 原则，方便后续维护；规格已写入深模块、小 Interface、真实 Seam、依赖注入、deletion test、外部行为测试及避免透传抽象的评审要求。
+- 非事务远端部署的取舍记录于 `docs/adr/0001-container-copy-guarantees.md`。
+- 依用户原始要求，`renew_days: 0` 表示不传 Lego 的 `--renew-days`，由官方默认策略判断；不能传显式零值改变其默认语义。
+- 配置优先级、锁顺序、状态格式和深模块接口将在相关选择收敛后写入规格；不把尚未确认的推荐当成决定。
+
+## Fog
+
+### 第一轮：已解决
+
+1. 默认模式：once，已确认，覆盖原需求 Dockerfile 章节的 CMD daemon。
+2. 远程部署保证：接受通用 SDK 复制的非事务性；全部文件复制成功后才执行命令，失败不标记成功，保留本地有效快照。已确认。
+3. 部署规则冲突：拒绝可能匹配同一容器且写入相同路径的规则，要求互斥 Label 或不同路径。已确认。
+4. 多进程共享数据：同一 Linux 主机、可靠 flock/rename/fsync 本地文件系统；不承诺跨主机 NFS/SMB 高可用协调。已确认。
+5. 强制签发范围：`renew --force` 必须带 `--name`；`deploy --force` 可以处理全部证书。已确认。
+
+### 第二轮：已回答
+
+6. SAN 集合：配置中的域名集合为权威集合，增加或删除域名都需要符合新集合，不默默保留已删除域名。已确认。
+7. 本地证书发布：用户要求不做版本管理。规格采用固定目录、逐文件原子替换、Manager 读写互斥，以及一份仅用于故障恢复的备份。固定目录不能提供任意外部读取者的跨文件原子性，规格明确记录该限制。
+8. 单次命令重试：一次执行一轮，汇总部分失败并返回非零；daemon 负责持久化退避重试。已确认。
+9. arm32：linux/arm/v7，配合 linux/amd64 和 linux/arm64；不增加 arm/v6。已确认。
+
+### 后续问题及调查
+
+- Lego 稳定版、真实 CLI、Hook 变量、官方镜像路径及架构核实记录于 `research/lego.md`；后续实现仍需执行实际参数与输出适配测试。
+- ACME Server 切换必须隔离原生状态并保留已有快照；旧快照不能被误认为符合新配置。符合原始要求，不需要以旧账户尝试新服务器。
+- 后续设计需明确远端部署恢复策略、共享部署路径锁、配置变化处理及错误退出码。
+- 用户本轮改为显式 to-spec 请求，按该技能直接合成和发布规格，不追加访谈，也不把 ready-for-agent 解释为本轮启动实现。
+- Windows 上可运行的 Go 验证与 Linux 专属的 flock、s6、容器测试分别报告，不能以编译或 HTTP mock 冒充 Linux 容器验收。
+- 完整规格见 `spec.md`，已按 to-spec 模板包含 Problem Statement、Solution、70 条 User Stories、Implementation Decisions、Testing Decisions、Out of Scope 和 Further Notes；不再保留待访谈确认的草案状态。
