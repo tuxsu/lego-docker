@@ -57,15 +57,7 @@ func (manager *Manager) issue(ctx context.Context, name string, checkRenewal boo
 }
 
 func (manager *Manager) issueOne(ctx context.Context, policy config.Certificate, checkRenewal bool) (result error) {
-	ctx, cancel := context.WithTimeout(ctx, manager.configuration.Scheduler.Timeout)
-	defer cancel()
-	select {
-	case manager.slots <- struct{}{}:
-		defer func() { <-manager.slots }()
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-	release, err := storage.Lock(ctx, filepath.Join(manager.configuration.Storage.Path, "locks", policy.Name+".lock"))
+	ctx, release, err := manager.lockCertificate(ctx, policy.Name)
 	if err != nil {
 		return err
 	}
@@ -123,7 +115,7 @@ func (manager *Manager) Snapshot(ctx context.Context, name string) (snapshot *ce
 		if policy.Name != name {
 			continue
 		}
-		release, err := storage.Lock(ctx, filepath.Join(manager.configuration.Storage.Path, "locks", policy.Name+".lock"))
+		_, release, err := manager.lockCertificate(ctx, policy.Name)
 		if err != nil {
 			return nil, err
 		}

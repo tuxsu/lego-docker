@@ -34,8 +34,8 @@ records all require another attempt when a container is available.
 it never forces issuance or renewal. Discovery and inspection still run each
 round. This comparison does not detect someone editing files inside an otherwise
 unchanged running container. Remote drift checks and event-driven reconciliation
-belong to ticket 09; daemon scheduling and persistent retry backoff remain with
-tickets 07 and 08.
+belong to ticket 09; daemon scheduling is described in `docs/daemon.md`, and
+persistent retry backoff remains with ticket 08.
 
 Each target matches every running container satisfying all configured labels,
 including labels whose configured value is empty. The adapter negotiates the

@@ -84,6 +84,7 @@ func NewCommand() *cobra.Command {
 	root.AddCommand(renewCommand())
 	root.AddCommand(statusCommand())
 	root.AddCommand(deployCommand())
+	root.AddCommand(daemonCommand())
 	root.AddCommand(&cobra.Command{
 		Use: "hook", Short: "Record internal Lego hook metadata", Hidden: true, Args: noArguments,
 		RunE: func(_ *cobra.Command, _ []string) error { return businessError("hook", manager.RecordHook()) },
@@ -113,20 +114,29 @@ func businessError(operation string, cause error) error {
 	return &reportedError{operation: operation, cause: cause}
 }
 
+type configurationError struct{ cause error }
+
+func (err *configurationError) Error() string { return err.cause.Error() }
+func (err *configurationError) Unwrap() error { return err.cause }
+
 func LoadConfig(command *cobra.Command) (*config.Config, error) {
 	values := make(map[string]string, 4)
 	for _, name := range []string{"config", "data-dir", "log-level", "log-format"} {
 		flag := command.Flag(name)
 		if flag != nil {
 			if flag.Changed && flag.Value.String() == "" {
-				return nil, fmt.Errorf("explicit flag values must not be empty")
+				return nil, &configurationError{cause: fmt.Errorf("explicit flag values must not be empty")}
 			}
 			values[name] = flag.Value.String()
 		}
 	}
-	return config.Load(values["config"], config.Overrides{
+	configuration, err := config.Load(values["config"], config.Overrides{
 		DataDir: values["data-dir"], LogLevel: values["log-level"], LogFormat: values["log-format"],
 	})
+	if err != nil {
+		return nil, &configurationError{cause: err}
+	}
+	return configuration, nil
 }
 
 func Execute(ctx context.Context, arguments []string, stdout, stderr io.Writer) int {
@@ -136,6 +146,10 @@ func Execute(ctx context.Context, arguments []string, stdout, stderr io.Writer) 
 	command.SetErr(stderr)
 	if err := command.ExecuteContext(ctx); err != nil {
 		_, _ = fmt.Fprintln(stderr, "error:", err)
+		var permanent *configurationError
+		if errors.As(err, &permanent) {
+			return 78
+		}
 		return 1
 	}
 	return 0

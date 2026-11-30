@@ -12,7 +12,6 @@ import (
 	"lego-manager/internal/deploy"
 	"lego-manager/internal/docker"
 	"lego-manager/internal/lego"
-	"lego-manager/internal/storage"
 )
 
 func (manager *Manager) Deploy(ctx context.Context, name string, force bool) (result error) {
@@ -47,15 +46,7 @@ func (manager *Manager) Deploy(ctx context.Context, name string, force bool) (re
 }
 
 func (manager *Manager) deployOne(ctx context.Context, adapter *docker.Client, policy config.Certificate, force bool) (result error) {
-	ctx, cancel := context.WithTimeout(ctx, manager.configuration.Scheduler.Timeout)
-	defer cancel()
-	select {
-	case manager.slots <- struct{}{}:
-		defer func() { <-manager.slots }()
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-	release, err := storage.Lock(ctx, filepath.Join(manager.configuration.Storage.Path, "locks", policy.Name+".lock"))
+	ctx, release, err := manager.lockCertificate(ctx, policy.Name)
 	if err != nil {
 		return err
 	}

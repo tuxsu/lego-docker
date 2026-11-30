@@ -192,11 +192,13 @@ diagnostics on stderr.
 Missing material has state `missing` without pretending to be valid. Invalid or
 unsupported state is reported with a nonzero result.
 
-Deployment is `not_configured` when disabled or without targets, otherwise
-`unknown`. Schedule reports the effective Cron with state `unknown`, or
-`not_configured` without a Cron. These summaries do not claim a deployment
-succeeded or a daemon is running; deployment and scheduling integration remain
-owned by their respective tickets.
+Deployment is `not_configured` when disabled or without targets, otherwise it
+reports saved deployment results or `unknown` when no records exist. Schedule
+reports the effective five-field Cron, timezone and next future check, with
+state `scheduled`. JSON includes the last saved scheduler results when present.
+These describe the configured plan and known deployments, not a daemon heartbeat
+or live remote verification. See `docs/daemon.md` for scheduling, lock order,
+shutdown and Linux acceptance commands.
 
 Additional interfaces:
 

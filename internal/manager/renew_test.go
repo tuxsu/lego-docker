@@ -299,7 +299,7 @@ func TestStatusReportsActualMaterialsWithoutACME(test *testing.T) {
 	actual := statuses[0]
 	if actual.Name != "example" || len(actual.Domains) != 2 || actual.Fingerprint != snapshot.Metadata.Fingerprint ||
 		actual.NotBefore.IsZero() || actual.NotAfter.IsZero() || actual.State != "available" ||
-		actual.Deployment.State != "not_configured" || actual.Schedule.State != "unknown" {
+		actual.Deployment.State != "not_configured" || actual.Schedule.State != "scheduled" {
 		test.Fatalf("inaccurate status: %+v", actual)
 	}
 	invocations, _ := os.ReadFile(trace)
@@ -500,7 +500,7 @@ func TestStatusMissingSelectionTextAndDrift(test *testing.T) {
 	stderr.Reset()
 	if code := cli.Execute(context.Background(), []string{"status", "--output", "text", "--config", filename}, &stdout, &stderr); code != 0 ||
 		!strings.Contains(stdout.String(), "example: available") || !strings.Contains(stdout.String(), "fingerprint:") ||
-		!strings.Contains(stdout.String(), "schedule: unknown") {
+		!strings.Contains(stdout.String(), "schedule: scheduled") || !strings.Contains(stdout.String(), "next_check:") {
 		test.Fatalf("text status incomplete: %s %s", stdout.String(), stderr.String())
 	}
 	configuration.Certificates[0].Domains = []string{"example.com"}

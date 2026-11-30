@@ -104,3 +104,13 @@ func TestExplicitEmptyFlagCannotFallBackToEnvironment(t *testing.T) {
 		}
 	}
 }
+
+func TestPermanentConfigurationFailureExits78(test *testing.T) {
+	for _, operation := range []string{"daemon", "once", "validate", "status"} {
+		var stdout, stderr bytes.Buffer
+		code := cli.Execute(context.Background(), []string{operation, "--config", filepath.Join(test.TempDir(), "missing")}, &stdout, &stderr)
+		if code != 78 || stderr.Len() == 0 {
+			test.Fatalf("%s: exit=%d diagnostics=%q", operation, code, stderr.String())
+		}
+	}
+}

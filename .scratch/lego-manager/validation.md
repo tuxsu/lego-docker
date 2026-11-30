@@ -25,6 +25,19 @@ Windows 的打开文件替换不满足本项目 Linux 原子 rename 契约，`Te
 - 05 的 `40c0470` 通过全项目测试、vet、完整 race 及 Linux 三架构交叉编译。与 04 合并到 `c05f8fe` 时只处理 CLI 注册和 map 冲突，合并后完整测试与完整 race 通过。协议测试使用 Docker SDK 的 HTTP 测试服务，没有访问真实 Docker daemon；当时普通部署缓存跳过仍属于 06 的待实现范围。
 - 06 在 `3a478d9` 合入最新集成后，通过全项目测试、vet、模块校验、格式/diff 检查和 Linux 三架构交叉编译。默认 GORACE 设置下完整 race 通过，Manager 包 167.823 秒；使用工作区外 Clang，未关闭 race 的默认进程退出延迟。公开 CLI/Manager、真实 fixture 子进程和 SDK HTTP 服务覆盖默认/显式 once、无变化缓存、续期后部署、名称筛选、no-deploy、文件与规则变化矩阵、容器重建/重启、失败隔离及只重试失败部署。`3a478d9` 快进合入，未重复执行已经通过的同一组检查。实际远端文件漂移检测属于 09，当前不能以缓存比较代替该检查。
 
+## 07 分支验证
+
+`ticket/07-daemon-and-locks` 已快进合入集成 `ca22046`。本轮实际执行：
+
+- `gofmt -w` 本票据全部 Go 文件、`go vet ./...`、`go mod verify`、`git diff --check` 通过，没有新增依赖。
+- 全项目 `go test ./... -count=1 -timeout 240s` 通过。新增 Manager/CLI/Clock/子进程/SDK HTTP 服务回归覆盖启动策略、严格 Cron/时区与无补跑、phase 独立结果、只读状态、schema 拒绝、跨进程手动竞争、取消及后代清理、超时/全局 slot、panic 后继续、生产 main 的配置 exit 78。
+- `go test -race -count=1 -timeout 600s ./...` 全部通过，Manager 190.554 秒、storage 1.958 秒。临时 `CGO_ENABLED=1`、既有工作区外 LLVM-MinGW CC/PATH，finally 恢复环境；未修改 GORACE、默认退出延迟或测试逻辑绕过 race。
+- 初次普通测试遇到既有 `TestWatchEventsAndReconnect` 的一次 `watch context canceled, hints 6, connections 1`。保持 09 代码不动，该用例随后 `-count=5` 通过，后续全量普通及 race 也通过。
+- `CGO_ENABLED=0` 的 Linux amd64/arm64/arm/v7 Manager 交叉编译通过；Linux amd64 Manager/storage 测试二进制编译通过。制品位于 `E:/lego-native-tools/ticket07-builds`，没有执行 Linux 二进制。
+- 当前图索引对应 `E:/lego-docker` 集成树，已做路径 coverage 检查；07 新文件在该图缺失，工作树变更以直接源码核对和实际测试为准。
+
+未执行 Docker、WSL、生产 ACME 或 Linux 运行验收。Windows 明确跳过真实 Linux main SIGTERM/SIGINT 和 Linux 原子读取保证；可靠本地 flock/rename/fsync、s6/PID 1、挂载及容器停止仍需 Linux 验证。可执行入口和接口交接见 `docs/daemon.md`、07 Answer。
+
 ## Windows race 补充验证
 
 从 [LLVM-MinGW 官方固定发布](https://github.com/mstorsjo/llvm-mingw/releases/tag/20261117) 下载

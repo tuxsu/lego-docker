@@ -44,11 +44,15 @@ func statusCommand() *cobra.Command {
 					if status.NotAfter != nil {
 						notAfter = status.NotAfter.Format(time.RFC3339)
 					}
+					nextCheck := "unknown"
+					if status.Schedule.NextCheck != nil {
+						nextCheck = status.Schedule.NextCheck.Format(time.RFC3339)
+					}
 					_, err := fmt.Fprintf(command.OutOrStdout(),
-						"%s: %s\n  domains: %s\n  server: %s\n  key_type: %s\n  not_before: %s\n  not_after: %s\n  fingerprint: %s\n  matches_configuration: %t\n  deployment: %s\n  schedule: %s (cron: %s)\n",
+						"%s: %s\n  domains: %s\n  server: %s\n  key_type: %s\n  not_before: %s\n  not_after: %s\n  fingerprint: %s\n  matches_configuration: %t\n  deployment: %s\n  schedule: %s (cron: %s, timezone: %s, next_check: %s)\n",
 						status.Name, status.State, strings.Join(status.Domains, ", "), status.Server, status.KeyType,
 						notBefore, notAfter, status.Fingerprint, status.MatchesConfiguration,
-						status.Deployment.State, status.Schedule.State, status.Schedule.Cron)
+						status.Deployment.State, status.Schedule.State, status.Schedule.Cron, status.Schedule.Timezone, nextCheck)
 					outputError = errors.Join(outputError, err)
 				}
 			}

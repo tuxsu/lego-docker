@@ -13,7 +13,6 @@ import (
 	"lego-manager/internal/certificate"
 	"lego-manager/internal/config"
 	"lego-manager/internal/lego"
-	"lego-manager/internal/storage"
 )
 
 func (manager *Manager) Renew(ctx context.Context, name string, force bool) error {
@@ -38,15 +37,7 @@ func (manager *Manager) Renew(ctx context.Context, name string, force bool) erro
 }
 
 func (manager *Manager) renewOne(ctx context.Context, policy config.Certificate, force bool) (result error) {
-	ctx, cancel := context.WithTimeout(ctx, manager.configuration.Scheduler.Timeout)
-	defer cancel()
-	select {
-	case manager.slots <- struct{}{}:
-		defer func() { <-manager.slots }()
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-	release, err := storage.Lock(ctx, filepath.Join(manager.configuration.Storage.Path, "locks", policy.Name+".lock"))
+	ctx, release, err := manager.lockCertificate(ctx, policy.Name)
 	if err != nil {
 		return err
 	}

@@ -41,6 +41,11 @@ func TestMain(tests *testing.M) {
 		os.Exit(cli.Execute(context.Background(), []string{"hook"}, os.Stdout, os.Stderr))
 	}
 	if os.Getenv("FIXTURE_PROCESS") == "cli" {
+		if path := os.Getenv("FIXTURE_CLI_READY"); path != "" {
+			if err := os.WriteFile(path, []byte("ready"), 0600); err != nil {
+				os.Exit(41)
+			}
+		}
 		os.Exit(cli.Execute(context.Background(), os.Args[1:], os.Stdout, os.Stderr))
 	}
 	if os.Getenv("FIXTURE_PROCESS") == "descendant" {

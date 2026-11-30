@@ -11,6 +11,7 @@ import (
 
 	"lego-manager/internal/certificate"
 	"lego-manager/internal/config"
+	"lego-manager/internal/deploy"
 	"lego-manager/internal/lego"
 	"lego-manager/internal/storage"
 )
@@ -26,11 +27,15 @@ type CertificateStatus struct {
 	State                string     `json:"state"`
 	MatchesConfiguration bool       `json:"matches_configuration"`
 	Deployment           struct {
-		State string `json:"state"`
+		State   string          `json:"state"`
+		Records []deploy.Record `json:"records,omitempty"`
 	} `json:"deployment"`
 	Schedule struct {
-		State string `json:"state"`
-		Cron  string `json:"cron,omitempty"`
+		State     string          `json:"state"`
+		Cron      string          `json:"cron,omitempty"`
+		Timezone  string          `json:"timezone,omitempty"`
+		NextCheck *time.Time      `json:"next_check,omitempty"`
+		Last      *SchedulerState `json:"last,omitempty"`
 	} `json:"schedule"`
 }
 
@@ -61,33 +66,37 @@ func (manager *Manager) statusOne(ctx context.Context, policy config.Certificate
 	if !manager.configuration.Docker.Enabled || len(policy.Deploy) == 0 {
 		status.Deployment.State = "not_configured"
 	}
-	status.Schedule.Cron = policy.Cron
-	if status.Schedule.Cron == "" {
-		status.Schedule.Cron = manager.configuration.Scheduler.Cron
+	plans, planError := manager.Plan(policy.Name, time.Now())
+	status.Schedule.State = "invalid"
+	if planError == nil {
+		plan := plans[0]
+		status.Schedule.State, status.Schedule.Cron, status.Schedule.Timezone = "scheduled", plan.Cron, plan.Timezone
+		status.Schedule.NextCheck = &plan.NextCheck
 	}
-	status.Schedule.State = "unknown"
-	if status.Schedule.Cron == "" {
-		status.Schedule.State = "not_configured"
-	}
-	ctx, cancel := context.WithTimeout(ctx, manager.configuration.Scheduler.Timeout)
-	defer cancel()
-	release, err := storage.Lock(ctx, filepath.Join(manager.configuration.Storage.Path, "locks", policy.Name+".lock"))
+	_, release, err := manager.lockCertificate(ctx, policy.Name)
 	if err != nil {
 		return status, err
 	}
-	defer func() { result = errors.Join(result, release()) }()
+	defer func() { result = errors.Join(result, planError, release()) }()
+	stateDirectory := filepath.Join(manager.configuration.Storage.Path, "state", policy.Name)
+	if err := manager.inspectSchedule(stateDirectory, &status); err != nil {
+		result = errors.Join(result, err)
+	}
+	if err := manager.inspectDeployments(stateDirectory, &status); err != nil {
+		result = errors.Join(result, err)
+	}
 	directory := filepath.Join(lego.NativePath(manager.configuration.Storage.Path, policy), "certificates")
 	metadata, err := certificate.NewStore(manager.configuration.Storage.Path, policy).Inspect(directory, time.Now())
 	if err != nil {
 		status.State = "invalid"
 		if err == os.ErrNotExist {
 			status.State = "missing"
-			return status, nil
+			return status, result
 		}
 		if errors.Is(err, certificate.ErrSchema) {
 			status.State = "unsupported_schema"
 		}
-		return status, err
+		return status, errors.Join(result, err)
 	}
 	status.Domains, status.Server, status.KeyType = metadata.Domains, metadata.Server, metadata.KeyType
 	status.NotBefore, status.NotAfter, status.Fingerprint = &metadata.NotBefore, &metadata.NotAfter, metadata.Fingerprint
@@ -103,5 +112,57 @@ func (manager *Manager) statusOne(ctx context.Context, policy config.Certificate
 	case !status.MatchesConfiguration:
 		status.State = "configuration_mismatch"
 	}
-	return status, nil
+	return status, result
+}
+
+func (manager *Manager) inspectSchedule(directory string, status *CertificateStatus) error {
+	path := filepath.Join(directory, "scheduler.json")
+	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	state, err := readScheduler(path)
+	if err != nil {
+		status.Schedule.State = "invalid"
+		return err
+	}
+	status.Schedule.Last = &state
+	return nil
+}
+
+func (manager *Manager) inspectDeployments(directory string, status *CertificateStatus) error {
+	if status.Deployment.State == "not_configured" {
+		return nil
+	}
+	path := filepath.Join(directory, "deployments.json")
+	var envelope struct {
+		Version int `json:"version"`
+	}
+	if err := storage.ReadJSON(path, &envelope); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		status.Deployment.State = "invalid"
+		return err
+	}
+	if envelope.Version != 1 {
+		status.Deployment.State = "unsupported_schema"
+		return fmt.Errorf("unsupported deployment state schema")
+	}
+	var state deploy.State
+	if err := storage.ReadJSON(path, &state); err != nil {
+		status.Deployment.State = "invalid"
+		return err
+	}
+	status.Deployment.Records = state.Records
+	priority := map[string]int{"unknown": 0, "success": 1, "pending": 2, "failed": 3, "uncertain": 4}
+	for _, record := range state.Records {
+		rank, valid := priority[record.Status]
+		if !valid {
+			status.Deployment.State = "invalid"
+			return fmt.Errorf("invalid deployment record status")
+		}
+		if rank > priority[status.Deployment.State] {
+			status.Deployment.State = record.Status
+		}
+	}
+	return nil
 }
