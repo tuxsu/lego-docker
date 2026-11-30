@@ -57,6 +57,12 @@
 
 实验同时暴露集成版本 `fdc46b3` 的真实兼容性缺口：账户解析器期待 `accountID` 与 `registration.uri`，02 的合成 fixture 也采用相同假设。04 的产品提交 `27cf842ea6635ce551b951dcaa8079aa4928dfc7` 已修复为实际 `id`／`registration.accountURL` 字段并校验 `server` 和注册状态；fixture 同步使用实际 v5 形状，另有独立字面量 JSON 回归防止二者共享错误字段假设。临时恢复旧字段时该回归实际失败，恢复正确解析后通过；精确命令和恢复／中断证据见 [04 的 Answer](issues/04-account-recovery.md#answer)。02 原先的 Mock 通过仍不能当作官方账户数据兼容性的证明，本机官方实验也不证明真实 CA 恢复、硬杀／断电安全或证书签发。
 
+## 官方 CLI 的本地 EAB 注册与复用实验
+
+2026-12-01 实际执行 `go run E:/lego-cli-verification/account-eab-probe/main.go`，退出码 0。本机合成 HTTPS fixture 验证了 EAB 的 HS256 签名、KID、端点及内外层公钥一致；三次官方 `accounts register` 均成功，合计 2 次 EAB 注册、零非预期端点请求。相同 path／account-id 在 HMAC 轮换及 key-type 参数变化后没有增加注册请求，原密钥字节不变；独立目录／ID 使用不同密钥，真实 v5 元数据字段通过断言。
+
+源程序、合成密钥及原生材料仅在仓库外 `E:/lego-cli-verification/account-eab-probe-data/run-1165757784`。只对本机实验启用 TLS 跳过，原始 CLI 输出持续丢弃，没有真实 CA、DNS 或证书签发。该证据不代替 Manager 的双证书 EAB 组合、恢复与活动配置冲突测试，也不能证明真实机构的注册政策；这些产品组合仍由 07 验证。
+
 ## 待 Linux 验证
 
 - 官方 Lego CLI 对真实测试 CA 的注册、EAB、原账户恢复和账户复用。
