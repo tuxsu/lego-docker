@@ -1,7 +1,7 @@
 # Lego Manager — Docker 自动化证书管理
 
 Type: spec
-Status: claimed
+Status: resolved
 Updated: 2026-11-30
 
 ## Problem Statement
@@ -295,3 +295,11 @@ Updated: 2026-11-30
 全局 CLI 参数包含 config、data-dir、log-level、log-format；对应环境变量包含 CONFIG_FILE、DATA_DIR、TZ、LOG_LEVEL、LOG_FORMAT。证书级覆盖 email、server、dns、key_type、renew_days 和 cron；部署配置包含 labels、files、commands、exec_user。日志配置还需表达原始要求中的时间、Caller、Stack Trace、颜色及输出控制。
 
 完整示例配置必须保留用户提出的 scheduler/retry、storage、lego、docker、defaults、certificates 结构，包括调度超时及并发、退避参数、Docker API/Exec 超时、重连与周期协调设置，以及每张证书和每个目标的独立配置。
+
+## Answer
+
+2026-11-30，用户后续显式调用 implement-spec，实施已在 `integration/lego-manager` 完成；本规格生成阶段的“不启动实施”范围由该后续调用取代。13 张本地票据均 resolved，全部 70 条故事的实现和测试归属见 [acceptance-matrix.md](acceptance-matrix.md)。
+
+最终双轴评审以 `099da2c` 为基线：规范轴两项维护性建议、规格轴一项启动续期缺陷均由新实施代理修复。实现 `3cc2dab`，经新合并代理合入 `2d4b44e`；完整普通测试、默认完整 race、vet、模块/格式检查和三架构 Manager 交叉编译通过，实施工作树已清理。详细证据见 [final-review.md](final-review.md)、[validation.md](validation.md) 和 [delivery-report.md](delivery-report.md)。
+
+resolved 表示 Windows 约束下的代码、测试与交付制品完成。没有执行 Docker、WSL、真实 Linux/s6/挂载、真实 ACME、远程 CI 或镜像发布；真实 A–E 和生产运行验收仍须按 [验收手册](../../docs/acceptance.md) 在 Linux 完成，不能将本状态视为生产验收通过。

@@ -101,12 +101,28 @@ Server 和缺失示例先导致失败，修正后通过。最后执行：
 完整故事归属、A–E 和未执行项见 [acceptance-matrix.md](acceptance-matrix.md)、
 [delivery-report.md](delivery-report.md) 与 `docs/acceptance.md`。
 
-## 剩余最终验收
+## 最终双轴评审与修复验证
 
-12 的 CI/发布定义和 13 的文档/示例/矩阵已交付，全部交付后的规格与规范
-最终评审仍由父任务处理，spec 保持 claimed。真实 A–E、Linux/容器/发布
-动态检查仍未执行。相关代码或测试继续变化时再执行适用回归；既有检查
-通过不代表真实 Linux 验收通过。
+所有票据合入 `f578aef` 后，两名新代理并行完成规范和规格评审。
+规范轴无硬性违例，提出 CLI 生命周期和重试资格重复两项维护性建议；
+规格轴发现部署 pending 会错误抑制 run_on_start 启动续期检查。
+三项均由同一名新实施代理修复，提交 `3cc2dab`；新合并代理将最终代码
+快进合入 `2d4b44edd27f039e21bffbde34f4852d611ab5e6`，树内容一致。
+
+- 新启动行为回归先红：trace `"x"`，期望 `"xx"`；修复后普通检查通过。
+- 定向 race 通过：CLI 2.481s、Manager 29.930s。
+- `go test ./... -count=1 -timeout 600s` 通过：CLI 61.595s、
+  Manager 50.570s。
+- `go test -race ./... -count=1 -timeout 600s` 通过：CLI 63.700s、
+  Manager 234.994s。仅调用进程使用已核验 Clang/cgo，恢复环境，不改 GORACE。
+- vet、gofmt、模块校验、diff 与干净工作树检查通过。
+- 父任务在同一最终代码执行 CGO_ENABLED=0、trimpath/buildvcs=false 的
+  linux/amd64、linux/arm64、linux/arm/v7 Manager 交叉编译及
+  `go mod verify`，全部通过；未执行这些 Linux 产物。
+
+完整分轴发现和处理记录见 [final-review.md](final-review.md)。13 张票据
+与规格按本地代码/制品交付范围关闭，全部实施工作树已在干净且完全合入后
+移除。真实 A–E、Linux/容器/发布动态检查仍未执行，不因关闭状态变成通过。
 
 ## 当前环境禁止或不可替代的验收
 

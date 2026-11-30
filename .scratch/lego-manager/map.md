@@ -2,7 +2,7 @@
 
 ## Notes
 
-- 当前阶段：用户已批准票据图并显式调用 implement-spec，正在 `integration/lego-manager` 实施；每张票据在独立 worktree 构建和验证，按依赖合入，最终本地关闭，不创建远程 PR。
+- 当前阶段：已在 `integration/lego-manager` 完成全部 13 张票据、最终双轴评审及修复，规格按代码/制品交付范围本地关闭；实施工作树已清理，没有创建远程 PR。真实 Linux/容器/ACME/发布验收保持未执行。
 - 2026-11-30 初次检查时只有代理说明和既有 Docker SDK 研究记录，未见 Go 实现、go.mod 或测试代码。
 - 本次规格生成时已出现 `internal/docker` Adapter 与测试制品，以及 `.scratch/lego-manager/issues/02-docker-sdk.md`；本轮未修改这些制品。票据记录的仓库外 fixture 验证不能代表完整项目通过，后续接入真实模块和日志后需重新验证。
 - 图项目：E-lego-docker，Tier 2，初始 generation 为 2026-11-30T06:34:20Z。目录与已读文档核对无已记录缺口；`.git` 明确排除。
@@ -10,7 +10,7 @@
 
 ## Decisions-so-far
 
-- 全部 13 张票据合入 `f578aef` 后完成[最终双轴评审](final-review.md)：规范轴无硬性违例，有 CLI 生命周期和重试资格两项重复逻辑建议；规格轴发现部署失败状态会抑制 run_on_start 启动续期检查。三项交由同一名新实施代理修复，最终验证和合入前规格保持 claimed。真实 Linux/容器验收继续未执行。
+- 全部 13 张票据合入 `f578aef` 后完成[最终双轴评审](final-review.md)：规范轴无硬性违例，有 CLI 生命周期和重试资格两项重复逻辑建议；规格轴发现部署失败状态会抑制 run_on_start 启动续期检查。三项由同一名新实施代理修复为 `3cc2dab`，新合并代理快进合入 `2d4b44e`。最终完整普通/race（Manager 234.994s）、vet、格式/模块检查与三架构 Manager 交叉编译通过；工作树干净且合入确认后完成清理，规格关闭。真实 Linux/容器验收继续未执行。
 
 - [13 中文操作文档与验收](issues/13-docs-and-acceptance.md) 已按 Windows 文档/示例/回归/验收制品范围完成，实现 `541f94a`，通过 `51840dc` 合入最新 root `2f93a09`（仅四行既有研究补充）。交付完整 README、四份 Staging 配置、环境模板、固定 Nginx/HAProxy 及可持续 99:99 权限、先预申请/独立业务目录 bootstrap、自定义镜像脚本契约、A–E/Linux 手册、全部 70 故事矩阵和交付报告；修正旧文档的待实现叙述。两个公开 Config/CLI/关联配置回归及 image/config 普通检查通过，验收包默认 race 2.605s、vet/gofmt/diff、文档链接/70 行校验通过。没有改生产 Go/依赖/镜像/CI，也不重复 228.458s 核心 race 或 39 APK 下载。真实 A–E、Docker/WSL/Linux/s6/挂载/TLS/ACME/发布及备份升级全部未执行，相关 checklist 保持未勾；spec 保持 claimed 交父任务最终评审。细节见 Answer、acceptance-matrix.md、delivery-report.md 和中央 validation。
 
