@@ -8,6 +8,8 @@
 
 13 增加完整中文 README、四份可公开加载的配置示例、环境模板、Nginx/HAProxy 固定摘要 Compose overlay、应用配置、自定义镜像脚本契约、A–E 与 Linux 验收手册、[全部 70 故事矩阵](acceptance-matrix.md)。同步移除旧文档中“重试/脱敏/helper 未完成”等过时叙述。没有修改生产 Go、模块依赖、Dockerfile、s6、Workflow 或既有离线业务流程。
 
+实现提交 `541f94a`，通过 `51840dc` 合入最新集成 `2f93a09`；最后合并只带入既有示例研究的四行补充，代码/测试输入不变，因此不重复适用回归。本地文档相对链接检查通过，矩阵 1–70 各出现一次。
+
 首次 TLS 启动明确先 `issue --no-deploy`，再复制材料到独立业务目录，不将 Manager 私有恢复材料挂给应用。HAProxy 初次与后续部署 PEM 均为 0600/99:99，配置检查后通过固定镜像的 master-worker SIGUSR2 契约 reload；Nginx 检查后 reload。官方镜像/架构/UID/入口证据复用已有 [research/examples.md](research/examples.md)，未重复联网研究。自定义 `/app/reload.sh` 明确需用户镜像预装，未声称官方应用有该脚本。
 
 ## 实际执行通过
