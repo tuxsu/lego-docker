@@ -228,17 +228,39 @@ unknown fields and inconsistent identity are refused before invoking Lego.
 
 Key Type changes use the existing isolated native identity to obtain matching
 materials, without forcing renewal of the old key. Renew permits this only when
-a validated existing certificate belongs to the configured Server. A Server
-change requires `issue` or `once`; another Server's saved certificate never qualifies for
-renewal. Failed changes retain the previous valid standard outputs and recovery
-copy. A nonzero Lego exit is recoverable when different, matching, valid material
-was saved; a failure with unchanged old material remains an error. An export
-failure does not itself trigger another ACME operation.
+a validated existing certificate belongs to the selected full CA identity.
+Changing the CA name, complete Directory URL, email, or first default CA requires
+`issue`, `once`, or the next daemon certificate task to obtain matching material
+without waiting for the old certificate's renewal window. Renew refuses such
+initialization and advises `issue`. The selected CA never falls back to another CA.
+Failed changes retain the previous valid standard outputs and single recovery
+copy. When switching identity, a nonzero Lego or Hook exit retains the published
+previous snapshot and reports failure even if the child saved new native material.
+A later issue task can validate and recover that material without another ACME
+request. Within the same identity, a nonzero exit remains recoverable when
+different, matching, valid material was saved. An export failure does not itself
+trigger another ACME operation.
+
+Both normal and forced deployment validate full CA identity, SANs, key type and
+validity before creating the Docker client. Unknown provenance and mismatches
+pause deployment; existing business files remain in place. Account failures do
+not block deployment of matching valid snapshots or work for healthy CAs.
+Events, periodic reconciliation and deployment retries inspect existing
+materials only. Retry and deployment cache keys include the selected full
+non-sensitive CA identity. Certificate retry keys explicitly list non-sensitive
+policy fields and omit DNS/EAB credentials and their source paths; credential
+rotation preserves a saved retry's schedule. CA identity changes invalidate
+saved retries from the previous policy.
 
 `status [--name NAME] [--output text|json]` inspects actual material, including
 expired certificates and valid saved material from an older configuration.
 It reports actual SANs, Server, key type, leaf validity and content fingerprint,
-plus whether the material matches the current configuration. Inspection cannot
+plus whether the material matches the current configuration. Both formats include
+`selected_ca`, `recorded_ca`, `ca_match` and deployment `paused_reason`.
+`ca_match` is `match`, `mismatch`, `unknown` for unrecorded provenance, or `missing`
+for absent materials. `recorded_ca` is null/unknown when no trusted identity was
+recorded; status never infers it from issuer text or the current selection.
+Unknown provenance has state `provenance_unknown`. Inspection cannot
 produce a deployable Snapshot; expiry and policy checks still apply to Snapshot
 and publication. Status takes the existing certificate lock and does not invoke
 Lego or initialize a Docker client. Output defaults to `text`; other choices
@@ -248,7 +270,11 @@ Missing material has state `missing` without pretending to be valid. Invalid or
 unsupported state is reported with a nonzero result.
 
 Deployment is `not_configured` when disabled or without targets, otherwise it
-reports saved deployment results or `unknown` when no records exist. Schedule
+reports saved deployment results or `unknown` when no records exist. An unusable
+snapshot reports deployment `paused` with a reason; saved records remain visible
+as historical evidence. Task boundary logs include selected and recorded CA
+identities, failure stage and a recovery suggestion without adding a second
+final error log. Schedule
 reports the effective five-field Cron, timezone and next future check, with
 state `scheduled`. JSON includes the last saved scheduler results when present.
 These describe the configured plan and known deployments, not a daemon heartbeat
@@ -268,8 +294,8 @@ Additional interfaces:
 - `lego.PrepareRenewal(directory, metadata)` checks or repairs native resource
   JSON from validated Metadata. The caller owns the certificate lock.
 - `lego.Renew(ctx, binary, dataDirectory, policy, logger, force)` shares Run's
-  process implementation and adds the explicit force option; it does not acquire
-  a lock, verify existing material or publish standard files.
+  shared-account lock and process implementation and adds the explicit force
+  option; it does not publish standard certificate files.
 
 Recover, Publish, Inspect and status probe the certificate state schema envelope
 independently of current-version fields. A future schema is refused even when

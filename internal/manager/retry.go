@@ -98,12 +98,16 @@ func (manager *Manager) nativeFingerprint(policy config.Certificate) string {
 func (manager *Manager) retryKey(policy config.Certificate, phase string) string {
 	var identity any
 	if phase == "certificate" {
-		policy.Deploy, policy.Cron = nil, ""
 		identity = struct {
-			Policy config.Certificate
-			Env    map[string]string
-			Binary string
-		}{policy, policy.Env, manager.configuration.Lego.Binary}
+			Name      string
+			CA        certificate.CAIdentity
+			Domains   []string
+			DNS       string
+			KeyType   string
+			RenewDays int
+			Binary    string
+		}{policy.Name, certificate.SelectedCA(policy), policy.Domains, policy.DNS,
+			policy.KeyType, policy.RenewDays, manager.configuration.Lego.Binary}
 	} else {
 		material := manager.nativeFingerprint(policy)
 		if material == "" {
@@ -122,9 +126,9 @@ func (manager *Manager) retryKey(policy config.Certificate, phase string) string
 			Host     string
 			Material string
 			Domains  []string
-			Server   string
+			CA       certificate.CAIdentity
 			KeyType  string
-		}{policy.Deploy, commands, manager.configuration.Docker.Host, material, policy.Domains, policy.Server, policy.KeyType}
+		}{policy.Deploy, commands, manager.configuration.Docker.Host, material, policy.Domains, certificate.SelectedCA(policy), policy.KeyType}
 	}
 	data, _ := json.Marshal(identity)
 	digest := sha256.Sum256(data)

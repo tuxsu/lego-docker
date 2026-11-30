@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"time"
 
 	"lego-manager/internal/certificate"
@@ -17,18 +16,22 @@ import (
 )
 
 type CertificateStatus struct {
-	Name                 string     `json:"name"`
-	Domains              []string   `json:"domains"`
-	Server               string     `json:"server,omitempty"`
-	KeyType              string     `json:"key_type,omitempty"`
-	NotBefore            *time.Time `json:"not_before,omitempty"`
-	NotAfter             *time.Time `json:"not_after,omitempty"`
-	Fingerprint          string     `json:"fingerprint,omitempty"`
-	State                string     `json:"state"`
-	MatchesConfiguration bool       `json:"matches_configuration"`
+	Name                 string                  `json:"name"`
+	Domains              []string                `json:"domains"`
+	Server               string                  `json:"server,omitempty"`
+	KeyType              string                  `json:"key_type,omitempty"`
+	NotBefore            *time.Time              `json:"not_before,omitempty"`
+	NotAfter             *time.Time              `json:"not_after,omitempty"`
+	Fingerprint          string                  `json:"fingerprint,omitempty"`
+	State                string                  `json:"state"`
+	MatchesConfiguration bool                    `json:"matches_configuration"`
+	SelectedCA           certificate.CAIdentity  `json:"selected_ca"`
+	RecordedCA           *certificate.CAIdentity `json:"recorded_ca"`
+	CAMatch              string                  `json:"ca_match"`
 	Deployment           struct {
-		State   string          `json:"state"`
-		Records []deploy.Record `json:"records,omitempty"`
+		State        string          `json:"state"`
+		PausedReason string          `json:"paused_reason,omitempty"`
+		Records      []deploy.Record `json:"records,omitempty"`
 	} `json:"deployment"`
 	Schedule struct {
 		State     string          `json:"state"`
@@ -63,6 +66,7 @@ func (manager *Manager) Status(ctx context.Context, name string) ([]CertificateS
 
 func (manager *Manager) statusOne(ctx context.Context, policy config.Certificate) (status CertificateStatus, result error) {
 	status.Name, status.State = policy.Name, "unknown"
+	status.SelectedCA, status.CAMatch = certificate.SelectedCA(policy), "unknown"
 	status.Deployment.State = "unknown"
 	if !manager.configuration.Docker.Enabled || len(policy.Deploy) == 0 {
 		status.Deployment.State = "not_configured"
@@ -92,18 +96,26 @@ func (manager *Manager) statusOne(ctx context.Context, policy config.Certificate
 		status.State = "invalid"
 		if err == os.ErrNotExist {
 			status.State = "missing"
+			status.CAMatch = "missing"
+			status.pauseDeployment("materials missing; use issue for the selected CA")
 			return status, result
 		}
 		if errors.Is(err, certificate.ErrSchema) {
 			status.State = "unsupported_schema"
 		}
+		status.pauseDeployment("materials cannot be validated; restore their backup")
 		return status, errors.Join(result, err)
 	}
 	status.Domains, status.Server, status.KeyType = metadata.Domains, metadata.Server, metadata.KeyType
 	status.NotBefore, status.NotAfter, status.Fingerprint = &metadata.NotBefore, &metadata.NotAfter, metadata.Fingerprint
-	domains := slices.Clone(policy.Domains)
-	slices.Sort(domains)
-	status.MatchesConfiguration = metadata.Server == policy.Server && metadata.KeyType == policy.KeyType && slices.Equal(domains, metadata.Domains)
+	if metadata.SchemaVersion == 2 && metadata.CA.Name != "" {
+		status.RecordedCA = &metadata.CA
+		status.CAMatch = "mismatch"
+		if metadata.MatchesCA(policy) {
+			status.CAMatch = "match"
+		}
+	}
+	status.MatchesConfiguration = metadata.MatchesPolicy(policy)
 	status.State = "available"
 	switch {
 	case time.Now().Before(metadata.NotBefore):
@@ -113,7 +125,21 @@ func (manager *Manager) statusOne(ctx context.Context, policy config.Certificate
 	case !status.MatchesConfiguration:
 		status.State = "configuration_mismatch"
 	}
+	if status.CAMatch == "unknown" {
+		status.State = "provenance_unknown"
+		status.pauseDeployment("recorded CA is unknown; use issue for the selected CA")
+	} else if status.CAMatch == "mismatch" {
+		status.pauseDeployment("recorded CA differs from selected CA; use issue for the selected CA")
+	} else if status.State != "available" {
+		status.pauseDeployment("materials do not satisfy current policy; use issue or restore valid materials")
+	}
 	return status, result
+}
+
+func (status *CertificateStatus) pauseDeployment(reason string) {
+	if status.Deployment.State != "not_configured" {
+		status.Deployment.State, status.Deployment.PausedReason = "paused", reason
+	}
 }
 
 func (manager *Manager) inspectSchedule(directory string, policy config.Certificate, status *CertificateStatus) error {

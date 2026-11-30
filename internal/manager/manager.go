@@ -62,7 +62,7 @@ func (manager *Manager) issueOne(ctx context.Context, policy config.Certificate,
 	if checkRenewal {
 		operation = "once"
 	}
-	ctx, _, finish := logging.Task(ctx, manager.logger, operation, policy.Name)
+	ctx, _, finish := logging.Task(ctx, manager.logger, operation, policy.Name, manager.caLogFields(policy)...)
 	defer finish(&result)
 	return manager.operation(ctx, policy, "certificate", checkRenewal, func(ctx context.Context, previous *RetryState) error {
 		if previous != nil {
@@ -77,6 +77,19 @@ func (manager *Manager) issueOne(ctx context.Context, policy config.Certificate,
 		}
 		return manager.issueLocked(ctx, policy, checkRenewal)
 	})
+}
+
+func (manager *Manager) caLogFields(policy config.Certificate) []zap.Field {
+	var recorded *certificate.CAIdentity
+	directory := filepath.Join(lego.NativePath(manager.configuration.Storage.Path, policy), "certificates")
+	if metadata, err := certificate.NewStore(manager.configuration.Storage.Path, policy).Inspect(directory, time.Now()); err == nil &&
+		metadata.SchemaVersion == 2 && metadata.CA.Name != "" {
+		recorded = &metadata.CA
+	}
+	return []zap.Field{
+		zap.Any("selected_ca", certificate.SelectedCA(policy)), zap.Any("recorded_ca", recorded),
+		zap.String("remedy", "restore account or material backups; use issue for the selected CA; restart daemon after CA configuration changes"),
+	}
 }
 
 func (manager *Manager) issueLocked(ctx context.Context, policy config.Certificate, checkRenewal bool) error {

@@ -41,33 +41,41 @@ func (manager *Manager) Deploy(ctx context.Context, name string, force bool) (re
 }
 
 func (manager *Manager) deployOne(ctx context.Context, policy config.Certificate, force bool) (result error) {
-	ctx, _, finish := logging.Task(ctx, manager.logger, "deploy", policy.Name)
+	ctx, _, finish := logging.Task(ctx, manager.logger, "deploy", policy.Name, manager.caLogFields(policy)...)
 	defer finish(&result)
 	return manager.operation(ctx, policy, "deployment", false, func(ctx context.Context, _ *RetryState) (result error) {
-		adapter, err := docker.New(manager.configuration.Docker.Host, manager.configuration.Docker.APITimeout,
-			manager.configuration.Docker.ExecTimeout, logging.FromContext(ctx, manager.logger).Named("docker"))
-		if err != nil {
-			return permanent(&deploy.Error{Message: "initialize deployment Docker client failed", Cause: err})
-		}
-		defer func() { result = errors.Join(result, adapter.Close()) }()
-		return manager.deployLocked(ctx, adapter, policy, force)
+		return manager.deployLocked(ctx, policy, force)
 	})
 }
 
-func (manager *Manager) deployLocked(ctx context.Context, adapter *docker.Client, policy config.Certificate, force bool) error {
+func (manager *Manager) deployLocked(ctx context.Context, policy config.Certificate, force bool) (result error) {
 	logger := logging.FromContext(ctx, manager.logger)
 	stateDirectory := filepath.Join(manager.configuration.Storage.Path, "state", policy.Name)
 	if err := manager.inspectDeployments(stateDirectory, &CertificateStatus{}); err != nil {
 		return permanent(err)
 	}
 	directory := filepath.Join(lego.NativePath(manager.configuration.Storage.Path, policy), "certificates")
-	snapshot, err := certificate.NewStore(manager.configuration.Storage.Path, policy).Recover(directory, time.Now())
+	store := certificate.NewStore(manager.configuration.Storage.Path, policy)
+	metadata, err := store.Inspect(directory, time.Now())
+	if err != nil {
+		return permanent(fmt.Errorf("deployment paused: validated materials unavailable; use issue or restore backup: %w", errors.Join(certificate.ErrPolicy, err)))
+	}
+	if !metadata.MatchesPolicy(policy) {
+		return permanent(fmt.Errorf("deployment paused: recorded CA or materials differ from current policy; use issue for selected CA: %w", certificate.ErrPolicy))
+	}
+	snapshot, err := store.Recover(directory, time.Now())
 	if err != nil {
 		if errors.Is(err, certificate.ErrSchema) {
 			return permanent(err)
 		}
 		return err
 	}
+	adapter, err := docker.New(manager.configuration.Docker.Host, manager.configuration.Docker.APITimeout,
+		manager.configuration.Docker.ExecTimeout, logger.Named("docker"))
+	if err != nil {
+		return permanent(&deploy.Error{Message: "initialize deployment Docker client failed", Cause: err})
+	}
+	defer func() { result = errors.Join(result, adapter.Close()) }()
 	if force {
 		return deploy.ApplyForced(ctx, adapter, manager.configuration.Storage.Path, policy, snapshot, logger)
 	}

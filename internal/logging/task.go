@@ -10,18 +10,22 @@ import (
 
 type taskLoggerKey struct{}
 
-func Task(ctx context.Context, logger *zap.Logger, operation, certificate string) (context.Context, *zap.Logger, func(*error)) {
+func Task(ctx context.Context, logger *zap.Logger, operation, certificate string, fields ...zap.Field) (context.Context, *zap.Logger, func(*error)) {
 	if parent, ok := ctx.Value(taskLoggerKey{}).(*zap.Logger); ok {
 		logger = parent
 	} else {
 		logger = logger.With(zap.String("task_id", rand.Text()))
 	}
-	logger = logger.With(zap.String("operation", operation), zap.String("certificate", certificate))
+	logger = logger.With(zap.String("operation", operation), zap.String("certificate", certificate)).With(fields...)
 	started := time.Now()
 	logger.Info("task started")
 	return context.WithValue(ctx, taskLoggerKey{}, logger), logger, func(result *error) {
 		recovered := recover()
-		logger.Info("task completed", zap.Bool("success", *result == nil && recovered == nil), zap.Duration("duration", time.Since(started)))
+		completion := []zap.Field{zap.Bool("success", *result == nil && recovered == nil), zap.Duration("duration", time.Since(started))}
+		if *result != nil || recovered != nil {
+			completion = append(completion, zap.String("failure_stage", operation))
+		}
+		logger.Info("task completed", completion...)
 		if recovered != nil {
 			panic(recovered)
 		}

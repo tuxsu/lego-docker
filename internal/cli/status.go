@@ -57,6 +57,15 @@ func statusCommand() *cobra.Command {
 						notBefore, notAfter, status.Fingerprint, status.MatchesConfiguration,
 						status.Deployment.State, status.Schedule.State, status.Schedule.Cron, status.Schedule.Timezone, nextCheck, nextRetry)
 					outputError = errors.Join(outputError, err)
+					selected := status.SelectedCA
+					recorded := "unknown"
+					if status.RecordedCA != nil {
+						recorded = fmt.Sprintf("%s (server: %s, email: %s)", status.RecordedCA.Name, status.RecordedCA.Server, status.RecordedCA.Email)
+					}
+					_, err = fmt.Fprintf(command.OutOrStdout(),
+						"  selected_ca: %s (server: %s, email: %s)\n  recorded_ca: %s\n  ca_match: %s\n  paused_reason: %s\n",
+						selected.Name, selected.Server, selected.Email, recorded, status.CAMatch, status.Deployment.PausedReason)
+					outputError = errors.Join(outputError, err)
 					if status.Schedule.Last != nil {
 						for _, phase := range []struct {
 							name  string

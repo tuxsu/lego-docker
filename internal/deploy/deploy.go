@@ -72,7 +72,8 @@ func apply(ctx context.Context, adapter *docker.Client, root string, policy conf
 		rule, _ := json.Marshal(struct {
 			Target   config.Target
 			Commands [][]string
-		}{target, target.Commands})
+			CA       certificate.CAIdentity
+		}{target, target.Commands, certificate.SelectedCA(policy)})
 		digest := sha256.Sum256(rule)
 		fingerprint := hex.EncodeToString(digest[:])
 		containers, listError := adapter.List(ctx, target.Labels)

@@ -416,18 +416,34 @@ func TestDaemonRetryStatusAndConfigurationIdentity(test *testing.T) {
 		test.Fatalf("status changed the saved retry timestamp: %+v %v", statuses, err)
 	}
 	configuration.Scheduler.Retry.Enabled = false
-	statuses, err = service.Status(context.Background(), "example")
+	statuses, err = manager.New(configuration, nil).Status(context.Background(), "example")
 	if err != nil || statuses[0].Schedule.NextRetry != nil {
 		test.Fatalf("disabled retry shown as active: %+v %v", statuses, err)
 	}
 	configuration.Scheduler.Retry.Enabled = true
 	configuration.Certificates[0].Env["CF_DNS_API_TOKEN"] = "rotated-secret"
-	statuses, err = service.Status(context.Background(), "example")
-	if err != nil || statuses[0].Schedule.NextRetry != nil || statuses[0].Schedule.Last.CertificateRetry.Attempts != 1 {
-		test.Fatalf("unrelated saved retry resumed after policy change: %+v %v", statuses, err)
+	statuses, err = manager.New(configuration, nil).Status(context.Background(), "example")
+	if err != nil || statuses[0].Schedule.NextRetry == nil || !statuses[0].Schedule.NextRetry.Equal(request.at) || statuses[0].Schedule.Last.CertificateRetry.Attempts != 1 {
+		test.Fatalf("credential rotation changed non-sensitive retry identity: %+v %v", statuses, err)
+	}
+	configuration.Defaults.CAs[0].EAB = config.EAB{Enabled: true, KID: "rotated-eab-kid", HMAC: "cm90YXRlZC1lYWItc2VjcmV0"}
+	rotated, err := config.Load(saveCLIConfig(test, configuration), config.Overrides{})
+	if err != nil {
+		test.Fatal(err)
+	}
+	statuses, err = manager.New(rotated, nil).Status(context.Background(), "example")
+	if err != nil || statuses[0].Schedule.NextRetry == nil || !statuses[0].Schedule.NextRetry.Equal(request.at) {
+		test.Fatalf("EAB rotation changed non-sensitive retry identity: %+v %v", statuses, err)
+	}
+	for _, change := range []string{"name", "email", "directory"} {
+		changed := changedCA(test, rotated, change)
+		statuses, err = manager.New(changed, nil).Status(context.Background(), "example")
+		if err != nil || statuses[0].Schedule.NextRetry != nil {
+			test.Fatalf("CA %s change revived old retry: %+v %v", change, statuses, err)
+		}
 	}
 	after, _ := os.ReadFile(path)
-	if !bytes.Equal(before, after) || bytes.Contains(after, []byte("fixture-secret")) {
+	if !bytes.Equal(before, after) || bytes.Contains(after, []byte("fixture-secret")) || bytes.Contains(after, []byte("rotated-eab")) {
 		test.Fatal("status mutated retry state or state exposed credentials")
 	}
 	if request.at.IsZero() {

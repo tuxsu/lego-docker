@@ -208,7 +208,7 @@ func legoFixture() int {
 	if os.Getenv("FIXTURE_MODE") == "fail-after" {
 		return 32
 	}
-	if os.Getenv("FIXTURE_MODE") == "hook" {
+	if os.Getenv("FIXTURE_MODE") == "hook" || os.Getenv("FIXTURE_MODE") == "hook-fail" {
 		executable, err := os.Executable()
 		if err != nil {
 			return 33
@@ -222,6 +222,9 @@ func legoFixture() int {
 			"LEGO_HOOK_CERT_KEY_PATH="+filepath.Join(native, name+".key"),
 			"LEGO_HOOK_ISSUER_CERT_PATH="+filepath.Join(native, name+".issuer.crt"),
 		)
+		if os.Getenv("FIXTURE_MODE") == "hook-fail" {
+			hook.Env = append(hook.Env, "LEGO_HOOK_CERT_PATH="+filepath.Join(native, "untrusted.crt"))
+		}
 		if err := hook.Run(); err != nil {
 			return 34
 		}

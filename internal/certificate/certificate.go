@@ -58,6 +58,13 @@ func (metadata Metadata) MatchesCA(policy config.Certificate) bool {
 	return metadata.SchemaVersion == 2 && metadata.CA == SelectedCA(policy) && metadata.CA.Name != ""
 }
 
+func (metadata Metadata) MatchesPolicy(policy config.Certificate) bool {
+	domains := slices.Clone(policy.Domains)
+	slices.Sort(domains)
+	return metadata.MatchesCA(policy) && metadata.KeyType == policy.KeyType &&
+		slices.Equal(metadata.Domains, domains)
+}
+
 func NativeName(name, keyType string) string {
 	return name + "." + keyType
 }
@@ -352,13 +359,6 @@ func (store *Store) readRecovery(now time.Time, enforcePolicy bool) (*Snapshot, 
 	return snapshot, nil
 }
 
-func (store *Store) matches(snapshot *Snapshot) bool {
-	domains := slices.Clone(store.policy.Domains)
-	slices.Sort(domains)
-	return snapshot.Metadata.MatchesCA(store.policy) && snapshot.Metadata.KeyType == store.policy.KeyType &&
-		slices.Equal(snapshot.Metadata.Domains, domains)
-}
-
 func (store *Store) Recover(nativeDirectory string, now time.Time) (*Snapshot, error) {
 	if err := store.checkSchema(); err != nil {
 		return nil, err
@@ -368,11 +368,11 @@ func (store *Store) Recover(nativeDirectory string, now time.Time) (*Snapshot, e
 		return native, store.Publish(native, now)
 	}
 	published, publishedError := store.readPublished(now, true)
-	if publishedError == nil && store.matches(published) {
+	if publishedError == nil && published.Metadata.MatchesPolicy(store.policy) {
 		return published, nil
 	}
 	recovery, recoveryError := store.readRecovery(now, true)
-	if recoveryError == nil && store.matches(recovery) {
+	if recoveryError == nil && recovery.Metadata.MatchesPolicy(store.policy) {
 		return recovery, store.Publish(recovery, now)
 	}
 	return nil, errors.Join(nativeError, publishedError, recoveryError)

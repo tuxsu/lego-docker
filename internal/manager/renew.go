@@ -39,7 +39,7 @@ func (manager *Manager) Renew(ctx context.Context, name string, force bool) erro
 }
 
 func (manager *Manager) renewOne(ctx context.Context, policy config.Certificate, force bool) (result error) {
-	ctx, _, finish := logging.Task(ctx, manager.logger, "renew", policy.Name)
+	ctx, _, finish := logging.Task(ctx, manager.logger, "renew", policy.Name, manager.caLogFields(policy)...)
 	defer finish(&result)
 	return manager.operation(ctx, policy, "certificate", true, func(ctx context.Context, _ *RetryState) error {
 		return manager.renewLocked(ctx, policy, force)
@@ -54,7 +54,7 @@ func (manager *Manager) renewLocked(ctx context.Context, policy config.Certifica
 		if errors.Is(err, certificate.ErrSchema) {
 			return permanent(err)
 		}
-		return fmt.Errorf("renew requires existing validated materials: %w", err)
+		return fmt.Errorf("renew requires existing validated materials for selected CA; use issue: %w", err)
 	}
 	if !existing.MatchesCA(policy) {
 		return fmt.Errorf("renew requires existing materials for the configured CA identity; use issue")
@@ -95,11 +95,16 @@ func (manager *Manager) runAndPublish(ctx context.Context, policy config.Certifi
 		operation = "issue"
 	}
 	logger := logging.FromContext(ctx, manager.logger).With(zap.String("certificate", policy.Name), zap.String("operation", operation))
+	directory := filepath.Join(lego.NativePath(manager.configuration.Storage.Path, policy), "certificates")
+	store := certificate.NewStore(manager.configuration.Storage.Path, policy)
+	previous, _ := store.Inspect(directory, time.Now())
 	processError := lego.Renew(ctx, manager.configuration.Lego.Binary, manager.configuration.Storage.Path, policy, logger, force)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	directory := filepath.Join(lego.NativePath(manager.configuration.Storage.Path, policy), "certificates")
+	if processError != nil && previous != nil && !previous.MatchesCA(policy) {
+		return fmt.Errorf("selected CA attempt failed; previous published materials retained; retry issue for selected CA: %w", processError)
+	}
 	snapshot, materialError := certificate.ReadNative(directory, policy, time.Now())
 	if materialError != nil {
 		return errors.Join(processError, fmt.Errorf("no valid native certificate after Lego: %w", materialError))
@@ -107,7 +112,7 @@ func (manager *Manager) runAndPublish(ctx context.Context, policy config.Certifi
 	if processError != nil && snapshot.Metadata.Fingerprint == previousFingerprint {
 		return processError
 	}
-	if err := certificate.NewStore(manager.configuration.Storage.Path, policy).Publish(snapshot, time.Now()); err != nil {
+	if err := store.Publish(snapshot, time.Now()); err != nil {
 		return errors.Join(processError, err)
 	}
 	if processError != nil {
