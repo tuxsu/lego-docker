@@ -53,3 +53,10 @@ Blocked by: 03
 未执行 Docker 命令、daemon 操作、WSL 或真实 ACME。Windows 测试与 Linux 交叉编译不能证明真实 Linux flock、权限、fsync、镜像启动和容器部署；这些仍需后续环境验收。
 
 05 可复用 Renew/Status 与已有 Snapshot，替换 CLI 中 Docker 启用时要求 `--no-deploy` 的临时入口约束。部署和持久化调度记录尚未接入，因此 status 明确返回未知或未配置。原生 PEM 缺失时需要运维恢复；未来资源格式需显式适配后才能续期，不能绕过校验重新申请。10 已记录的日志缺陷仍由其票据处理。
+
+### Follow-up：status --output
+
+- `9be70d9` 修正原始 CLI 契约：公开选项为 `status --output text|json`，默认 text，移除未发布的 `--format`。同步所有受影响的 CLI 调用及运维文档，票据保持 resolved。
+- TDD 先将公开 `cli.Execute` 的 JSON 回归改为 `--output json`，观察到退出非零、`error: invalid command flag or value`；仅替换选项注册、读取及错误提示后同一回归通过。
+- text/json 回归验证实际状态内容与名称筛选；`--output xml` 必须退出非零、stdout 为空，且 stderr 明确包含 `status output must be text or json`，避免未知选项误报被当作有效的值校验测试。
+- 跟进提交基于已集成的 `5414c66`，合并检查时 integration 为该提交且已全部包含。`go test ./... -count=1`、`go vet ./...`、`git diff --check` 均通过；使用前述临时 Clang 环境执行 `go test -race ./internal/manager -run "TestStatus|TestNamedCLIForceAndStatus" -count=1 -timeout 180s` 通过，manager 包 7.793 秒。没有扩展至部署或其他行为。

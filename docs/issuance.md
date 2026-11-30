@@ -146,7 +146,8 @@ plus whether the material matches the current configuration. Inspection cannot
 produce a deployable Snapshot; expiry and policy checks still apply to Snapshot
 and publication. Status takes the existing certificate lock and does not invoke
 Lego or initialize a Docker client. Output defaults to `text`; other choices
-besides `text` and `json` fail with a nonzero result. JSON is an array with diagnostics on stderr.
+besides `text` and `json` fail with a nonzero result. JSON is an array with
+diagnostics on stderr.
 Missing material has state `missing` without pretending to be valid. Invalid or
 unsupported state is reported with a nonzero result.
 
