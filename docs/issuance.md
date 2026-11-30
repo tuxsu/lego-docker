@@ -112,5 +112,65 @@ needed for the process-fixture suite.
   Treat these as immutable after validation. `Metadata.Fingerprint` identifies
   exported content; `Metadata.Server` separately identifies the issuing server.
 
-Renewal/status, deployment, daemon scheduling and final CLI exit-code policy belong
-to their own tickets. This implementation does not initialize a Docker client.
+## Renewal and configuration changes
+
+`renew [--name NAME] --no-deploy` checks existing certificates once. It refuses
+missing or structurally invalid native materials instead of initializing a
+certificate. `renew --force --name NAME --no-deploy` is the only CLI operation
+that requests `--renew-force`. Force without a name is rejected before any
+business operation. Ordinary checks omit `--renew-days` when `renew_days` is zero;
+positive values are passed explicitly. Manager leaves ARI and random sleep under
+Lego's control.
+
+Both issue and renewal enforce the exact configured SAN set with
+`--force-cert-domains`. When valid native PEM materials exist but their resource
+JSON is missing, Manager restores only the validated ID, domains and key type
+before invoking Lego. It does not invent ACME URLs. This keeps Lego on its
+existing-certificate branch. Existing v5.8.2 resource JSON, including `origin`,
+is checked against those materials and retained byte for byte. Malformed JSON,
+unknown fields and inconsistent identity are refused before invoking Lego.
+
+Key Type changes use the existing isolated native identity to obtain matching
+materials, without forcing renewal of the old key. Renew permits this only when
+a validated existing certificate belongs to the configured Server. A Server
+change requires `issue`; another Server's saved certificate never qualifies for
+renewal. Failed changes retain the previous valid standard outputs and recovery
+copy. A nonzero Lego exit is recoverable when different, matching, valid material
+was saved; a failure with unchanged old material remains an error. An export
+failure does not itself trigger another ACME operation.
+
+`status [--name NAME] [--format text|json]` inspects actual material, including
+expired certificates and valid saved material from an older configuration.
+It reports actual SANs, Server, key type, leaf validity and content fingerprint,
+plus whether the material matches the current configuration. Inspection cannot
+produce a deployable Snapshot; expiry and policy checks still apply to Snapshot
+and publication. Status takes the existing certificate lock and does not invoke
+Lego or initialize a Docker client. JSON is an array with diagnostics on stderr.
+Missing material has state `missing` without pretending to be valid. Invalid or
+unsupported state is reported with a nonzero result.
+
+Deployment is `not_configured` when disabled or without targets, otherwise
+`unknown`. Schedule reports the effective Cron with state `unknown`, or
+`not_configured` without a Cron. These summaries do not claim a deployment
+succeeded or a daemon is running; deployment and scheduling integration remain
+owned by their respective tickets.
+
+Additional interfaces:
+
+- `(*Manager).Renew(ctx, name string, force bool) error` owns per-certificate locks,
+  selects all for an empty name, aggregates failures and rejects unnamed force.
+- `(*Manager).Status(ctx, name string) ([]CertificateStatus, error)` owns each
+  certificate lock in turn, returns partial status with aggregated failures and
+  uses the same name selection rules.
+- `(*Store).Inspect(nativeDir, now)` and `certificate.InspectNative(directory,
+  policy, now)` return structurally validated Metadata, including expired or
+  mismatched material. They never return deployable certificate bytes.
+- `lego.PrepareRenewal(directory, metadata)` checks or repairs native resource
+  JSON from validated Metadata. The caller owns the certificate lock.
+- `lego.Renew(ctx, binary, dataDirectory, policy, logger, force)` shares Run's
+  process implementation and adds the explicit force option; it does not acquire
+  a lock, verify existing material or publish standard files.
+
+Recover, Publish, Inspect and status probe the certificate state schema envelope
+independently of current-version fields. A future schema is refused even when
+other fields have incompatible types; its bytes are preserved.

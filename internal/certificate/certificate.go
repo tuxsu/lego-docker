@@ -48,6 +48,10 @@ type Snapshot struct {
 }
 
 func Parse(policy config.Certificate, certificatePEM, issuerPEM, privatePEM []byte, now time.Time) (*Snapshot, error) {
+	return parse(policy, certificatePEM, issuerPEM, privatePEM, now, true)
+}
+
+func parse(policy config.Certificate, certificatePEM, issuerPEM, privatePEM []byte, now time.Time, enforcePolicy bool) (*Snapshot, error) {
 	certificates, err := parseCertificates(append(bytes.Clone(certificatePEM), issuerPEM...))
 	if err != nil {
 		return nil, err
@@ -122,13 +126,16 @@ func Parse(policy config.Certificate, certificatePEM, issuerPEM, privatePEM []by
 		}
 		actualKeyType = "rsa" + strconv.Itoa(key.N.BitLen())
 	}
-	if !slices.Equal(domains, expected) || len(leaf.IPAddresses)+len(leaf.EmailAddresses)+len(leaf.URIs) != 0 {
+	if len(leaf.IPAddresses)+len(leaf.EmailAddresses)+len(leaf.URIs) != 0 {
+		return nil, fmt.Errorf("unsupported non-DNS SAN")
+	}
+	if enforcePolicy && !slices.Equal(domains, expected) {
 		return nil, fmt.Errorf("%w: SAN set differs", ErrPolicy)
 	}
-	if now.Before(firstValid) || !now.Before(lastValid) {
+	if enforcePolicy && (now.Before(firstValid) || !now.Before(lastValid)) {
 		return nil, fmt.Errorf("%w: certificate is outside its validity period", ErrPolicy)
 	}
-	if actualKeyType != policy.KeyType {
+	if enforcePolicy && actualKeyType != policy.KeyType {
 		return nil, fmt.Errorf("%w: key type differs", ErrPolicy)
 	}
 	leafPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: leaf.Raw})
@@ -206,6 +213,18 @@ func ReadFile(path string) ([]byte, error) {
 }
 
 func ReadNative(directory string, policy config.Certificate, now time.Time) (*Snapshot, error) {
+	return readNative(directory, policy, now, true)
+}
+
+func InspectNative(directory string, policy config.Certificate, now time.Time) (*Metadata, error) {
+	snapshot, err := readNative(directory, policy, now, false)
+	if err != nil {
+		return nil, err
+	}
+	return &snapshot.Metadata, nil
+}
+
+func readNative(directory string, policy config.Certificate, now time.Time, enforcePolicy bool) (*Snapshot, error) {
 	certificatePEM, err := ReadFile(filepath.Join(directory, policy.Name+".crt"))
 	if err != nil {
 		return nil, err
@@ -218,7 +237,7 @@ func ReadNative(directory string, policy config.Certificate, now time.Time) (*Sn
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	return Parse(policy, certificatePEM, issuerPEM, privatePEM, now)
+	return parse(policy, certificatePEM, issuerPEM, privatePEM, now, enforcePolicy)
 }
 
 type Store struct {
@@ -234,7 +253,7 @@ func (store *Store) statePath(name string) string {
 	return filepath.Join(store.root, "state", store.policy.Name, name)
 }
 
-func (store *Store) readPublished(now time.Time) (*Snapshot, error) {
+func (store *Store) readPublished(now time.Time, enforcePolicy bool) (*Snapshot, error) {
 	var metadata Metadata
 	if err := storage.ReadJSON(store.statePath("certificate.json"), &metadata); err != nil {
 		return nil, err
@@ -256,7 +275,7 @@ func (store *Store) readPublished(now time.Time) (*Snapshot, error) {
 	if err != nil {
 		return nil, err
 	}
-	snapshot, err := Parse(policy, certificatePEM, issuerPEM, privatePEM, now)
+	snapshot, err := parse(policy, certificatePEM, issuerPEM, privatePEM, now, enforcePolicy)
 	if err != nil {
 		return nil, err
 	}
@@ -272,7 +291,7 @@ func (store *Store) readPublished(now time.Time) (*Snapshot, error) {
 	return snapshot, nil
 }
 
-func (store *Store) readRecovery(now time.Time) (*Snapshot, error) {
+func (store *Store) readRecovery(now time.Time, enforcePolicy bool) (*Snapshot, error) {
 	data, err := ReadFile(store.statePath("recovery.pem"))
 	if err != nil {
 		return nil, err
@@ -297,9 +316,9 @@ func (store *Store) readRecovery(now time.Time) (*Snapshot, error) {
 			privatePEM = append(privatePEM, pem.EncodeToMemory(block)...)
 		}
 	}
-	snapshot, err := Parse(config.Certificate{
+	snapshot, err := parse(config.Certificate{
 		Name: metadata.Name, Server: metadata.Server, KeyType: metadata.KeyType, Domains: metadata.Domains,
-	}, certificatePEM, nil, privatePEM, now)
+	}, certificatePEM, nil, privatePEM, now, enforcePolicy)
 	if err != nil {
 		return nil, err
 	}
@@ -317,19 +336,18 @@ func (store *Store) matches(snapshot *Snapshot) bool {
 }
 
 func (store *Store) Recover(nativeDirectory string, now time.Time) (*Snapshot, error) {
-	var metadata Metadata
-	if err := storage.ReadJSON(store.statePath("certificate.json"), &metadata); err == nil && metadata.SchemaVersion != 1 {
-		return nil, ErrSchema
+	if err := store.checkSchema(); err != nil {
+		return nil, err
 	}
 	native, nativeError := ReadNative(nativeDirectory, store.policy, now)
 	if nativeError == nil {
 		return native, store.Publish(native, now)
 	}
-	published, publishedError := store.readPublished(now)
+	published, publishedError := store.readPublished(now, true)
 	if publishedError == nil && store.matches(published) {
 		return published, nil
 	}
-	recovery, recoveryError := store.readRecovery(now)
+	recovery, recoveryError := store.readRecovery(now, true)
 	if recoveryError == nil && store.matches(recovery) {
 		return recovery, store.Publish(recovery, now)
 	}
@@ -347,12 +365,15 @@ func (store *Store) saveRecovery(snapshot *Snapshot) error {
 }
 
 func (store *Store) Publish(snapshot *Snapshot, now time.Time) error {
-	previous, _ := store.readPublished(now)
+	if err := store.checkSchema(); err != nil {
+		return err
+	}
+	previous, _ := store.readPublished(now, true)
 	if previous != nil && previous.Metadata.Fingerprint == snapshot.Metadata.Fingerprint && previous.Metadata.Server == snapshot.Metadata.Server {
 		return nil
 	}
 	if previous == nil {
-		previous, _ = store.readRecovery(now)
+		previous, _ = store.readRecovery(now, true)
 	}
 	backup := previous
 	if backup == nil {
@@ -368,6 +389,43 @@ func (store *Store) Publish(snapshot *Snapshot, now time.Time) error {
 		return fmt.Errorf("publish certificate (recovery copy retained): %w", err)
 	}
 	return store.saveRecovery(snapshot)
+}
+
+func (store *Store) checkSchema() error {
+	var envelope struct {
+		SchemaVersion json.RawMessage `json:"schema_version"`
+	}
+	err := storage.ReadJSON(store.statePath("certificate.json"), &envelope)
+	if err != nil && len(envelope.SchemaVersion) == 0 {
+		return nil
+	}
+	var version int
+	if json.Unmarshal(envelope.SchemaVersion, &version) != nil || version != 1 {
+		return ErrSchema
+	}
+	return nil
+}
+
+func (store *Store) Inspect(nativeDirectory string, now time.Time) (*Metadata, error) {
+	if err := store.checkSchema(); err != nil {
+		return nil, err
+	}
+	native, nativeError := readNative(nativeDirectory, store.policy, now, false)
+	if nativeError == nil {
+		return &native.Metadata, nil
+	}
+	published, publishedError := store.readPublished(now, false)
+	if publishedError == nil {
+		return &published.Metadata, nil
+	}
+	recovery, recoveryError := store.readRecovery(now, false)
+	if recoveryError == nil {
+		return &recovery.Metadata, nil
+	}
+	if errors.Is(nativeError, os.ErrNotExist) && errors.Is(publishedError, os.ErrNotExist) && errors.Is(recoveryError, os.ErrNotExist) {
+		return nil, os.ErrNotExist
+	}
+	return nil, errors.Join(nativeError, publishedError, recoveryError)
 }
 
 func (store *Store) writePublished(snapshot *Snapshot) error {

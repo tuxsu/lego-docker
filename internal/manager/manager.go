@@ -88,23 +88,16 @@ func (manager *Manager) issueOne(ctx context.Context, policy config.Certificate)
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	logger := manager.logger.With(zap.String("certificate", policy.Name), zap.String("operation", "issue"))
-	processError := lego.Run(ctx, manager.configuration.Lego.Binary, manager.configuration.Storage.Path, policy, logger)
-	if ctx.Err() != nil {
-		return ctx.Err()
+	if errors.Is(nativeError, certificate.ErrPolicy) {
+		existing, err := certificate.InspectNative(directory, policy, time.Now())
+		if err != nil {
+			return err
+		}
+		if err := lego.PrepareRenewal(directory, *existing); err != nil {
+			return err
+		}
 	}
-	snapshot, materialError := certificate.ReadNative(directory, policy, time.Now())
-	if materialError != nil {
-		return errors.Join(processError, fmt.Errorf("no valid native certificate after Lego: %w", materialError))
-	}
-	if err := store.Publish(snapshot, time.Now()); err != nil {
-		return errors.Join(processError, err)
-	}
-	if processError != nil {
-		logger.Warn("recovered valid certificate after Lego failure", zap.Error(processError))
-	}
-	logger.Info("certificate available", zap.String("fingerprint", snapshot.Metadata.Fingerprint), zap.Bool("reused", false))
-	return nil
+	return manager.runAndPublish(ctx, policy, false, "")
 }
 
 func (manager *Manager) Snapshot(ctx context.Context, name string) (snapshot *certificate.Snapshot, result error) {

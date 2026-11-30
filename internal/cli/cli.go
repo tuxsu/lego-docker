@@ -75,6 +75,8 @@ func NewCommand() *cobra.Command {
 	issue.Flags().String("name", "", "Select one managed certificate")
 	issue.Flags().Bool("no-deploy", false, "Skip all Docker initialization and access")
 	root.AddCommand(issue)
+	root.AddCommand(renewCommand())
+	root.AddCommand(statusCommand())
 	root.AddCommand(&cobra.Command{
 		Use: "hook", Short: "Record internal Lego hook metadata", Hidden: true, Args: noArguments,
 		RunE: func(_ *cobra.Command, _ []string) error { return businessError("hook", manager.RecordHook()) },

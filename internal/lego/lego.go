@@ -28,6 +28,14 @@ func NativePath(dataDirectory string, policy config.Certificate) string {
 }
 
 func Run(ctx context.Context, binary, dataDirectory string, policy config.Certificate, logger *zap.Logger) error {
+	return run(ctx, binary, dataDirectory, policy, logger, false)
+}
+
+func Renew(ctx context.Context, binary, dataDirectory string, policy config.Certificate, logger *zap.Logger, force bool) error {
+	return run(ctx, binary, dataDirectory, policy, logger, force)
+}
+
+func run(ctx context.Context, binary, dataDirectory string, policy config.Certificate, logger *zap.Logger, force bool) error {
 	directory := NativePath(dataDirectory, policy)
 	if err := storage.EnsureDir(directory); err != nil {
 		return err
@@ -49,6 +57,9 @@ func Run(ctx context.Context, binary, dataDirectory string, policy config.Certif
 	}
 	if policy.RenewDays > 0 {
 		arguments = append(arguments, "--renew-days", strconv.Itoa(policy.RenewDays))
+	}
+	if force {
+		arguments = append(arguments, "--renew-force")
 	}
 	command := exec.CommandContext(ctx, binary, arguments...)
 	command.Env = environment(dataDirectory, policy)

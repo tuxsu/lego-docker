@@ -1,7 +1,7 @@
 # 04: 检查续期并使证书准确匹配配置变化
 
 Type: task
-Status: ready-for-agent
+Status: claimed
 Blocked by: 03
 
 **What to build:** 运维人员可以检查已有证书续期、显式强制续期，并在域名、Key Type 或 Server 改变后取得匹配当前配置的证书；状态命令准确展示已有结果。

@@ -1,0 +1,111 @@
+package manager
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"go.uber.org/zap"
+
+	"lego-manager/internal/certificate"
+	"lego-manager/internal/config"
+	"lego-manager/internal/lego"
+	"lego-manager/internal/storage"
+)
+
+func (manager *Manager) Renew(ctx context.Context, name string, force bool) error {
+	if force && name == "" {
+		return fmt.Errorf("forced renewal requires a managed certificate name")
+	}
+	found := name == ""
+	var failures []error
+	for _, policy := range manager.configuration.Certificates {
+		if name != "" && policy.Name != name {
+			continue
+		}
+		found = true
+		if err := manager.renewOne(ctx, policy, force); err != nil {
+			failures = append(failures, fmt.Errorf("certificate %s: %w", policy.Name, err))
+		}
+	}
+	if !found {
+		return fmt.Errorf("unknown managed certificate name")
+	}
+	return errors.Join(failures...)
+}
+
+func (manager *Manager) renewOne(ctx context.Context, policy config.Certificate, force bool) (result error) {
+	ctx, cancel := context.WithTimeout(ctx, manager.configuration.Scheduler.Timeout)
+	defer cancel()
+	release, err := storage.Lock(ctx, filepath.Join(manager.configuration.Storage.Path, "locks", policy.Name+".lock"))
+	if err != nil {
+		return err
+	}
+	defer func() { result = errors.Join(result, release()) }()
+	directory := filepath.Join(lego.NativePath(manager.configuration.Storage.Path, policy), "certificates")
+	store := certificate.NewStore(manager.configuration.Storage.Path, policy)
+	existing, err := store.Inspect(directory, time.Now())
+	if err != nil {
+		return fmt.Errorf("renew requires existing validated materials: %w", err)
+	}
+	if existing.Server != policy.Server {
+		return fmt.Errorf("renew requires existing materials for the configured ACME server; use issue")
+	}
+	_, recoveryError := store.Recover(directory, time.Now())
+	if errors.Is(recoveryError, certificate.ErrSchema) {
+		return recoveryError
+	}
+	if recoveryError != nil {
+		if _, err := certificate.ReadNative(directory, policy, time.Now()); err == nil {
+			return recoveryError
+		}
+	}
+	if existing.KeyType == policy.KeyType {
+		native, err := certificate.InspectNative(directory, policy, time.Now())
+		if err != nil {
+			return fmt.Errorf("native renewal materials must be restored before renewal: %w", err)
+		}
+		if err := lego.PrepareRenewal(directory, *native); err != nil {
+			return err
+		}
+	} else {
+		for _, suffix := range []string{".crt", ".key", ".issuer.crt", ".json"} {
+			if _, err := os.Lstat(filepath.Join(directory, policy.Name+suffix)); !errors.Is(err, os.ErrNotExist) {
+				return fmt.Errorf("new key type native identity is not empty; recover before renewal")
+			}
+		}
+	}
+	return manager.runAndPublish(ctx, policy, force, existing.Fingerprint)
+}
+
+func (manager *Manager) runAndPublish(ctx context.Context, policy config.Certificate, force bool, previousFingerprint string) error {
+	operation := "renew"
+	if previousFingerprint == "" {
+		operation = "issue"
+	}
+	logger := manager.logger.With(zap.String("certificate", policy.Name), zap.String("operation", operation))
+	processError := lego.Renew(ctx, manager.configuration.Lego.Binary, manager.configuration.Storage.Path, policy, logger, force)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	directory := filepath.Join(lego.NativePath(manager.configuration.Storage.Path, policy), "certificates")
+	snapshot, materialError := certificate.ReadNative(directory, policy, time.Now())
+	if materialError != nil {
+		return errors.Join(processError, fmt.Errorf("no valid native certificate after Lego: %w", materialError))
+	}
+	if processError != nil && snapshot.Metadata.Fingerprint == previousFingerprint {
+		return processError
+	}
+	if err := certificate.NewStore(manager.configuration.Storage.Path, policy).Publish(snapshot, time.Now()); err != nil {
+		return errors.Join(processError, err)
+	}
+	if processError != nil {
+		logger.Warn("recovered valid certificate after Lego failure", zap.Error(processError))
+	}
+	logger.Info("certificate available", zap.String("fingerprint", snapshot.Metadata.Fingerprint),
+		zap.Bool("changed", snapshot.Metadata.Fingerprint != previousFingerprint))
+	return nil
+}

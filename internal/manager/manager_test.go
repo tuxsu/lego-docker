@@ -60,7 +60,8 @@ func legoFixture() int {
 	options := make(map[string][]string)
 	for index := 1; index < len(arguments); index++ {
 		name := arguments[index]
-		if name == "--accept-tos" || name == "--force-cert-domains" {
+		if name == "--accept-tos" || name == "--force-cert-domains" || name == "--renew-force" {
+			options[name] = []string{"true"}
 			continue
 		}
 		if index+1 == len(arguments) {
@@ -71,11 +72,12 @@ func legoFixture() int {
 	}
 	if os.Getenv("LEGO_RENEW_FORCE") != "" || os.Getenv("LEGO_CERT_NAME") != "" ||
 		os.Getenv("CF_DNS_API_TOKEN") != "fixture-secret" ||
-		len(options["--renew-force"]) != 0 || len(options["--renew-days"]) != 0 {
+		(len(options["--renew-force"]) != 0 && os.Getenv("FIXTURE_EXPECT_FORCE") != "true") {
 		return 23
 	}
 	if len(options["--path"]) != 1 || len(options["--cert.name"]) != 1 ||
-		len(options["--domains"]) != 2 || options["--key-type"][0] != strings.ToUpper(os.Getenv("MANAGER_KEY_TYPE")) ||
+		len(options["--domains"]) != len(strings.Split(os.Getenv("MANAGER_DOMAINS"), ",")) ||
+		options["--key-type"][0] != strings.ToUpper(os.Getenv("MANAGER_KEY_TYPE")) ||
 		options["--cert.name"][0] != os.Getenv("MANAGER_CERT_NAME") {
 		return 24
 	}
@@ -84,10 +86,23 @@ func legoFixture() int {
 	if err := os.WriteFile(trace, append(previous, 'x'), 0600); err != nil {
 		return 25
 	}
+	if err := os.WriteFile(trace+".args", []byte(strings.Join(arguments, "\n")), 0600); err != nil {
+		return 25
+	}
 	switch os.Getenv("FIXTURE_MODE") {
 	case "fail-before":
 		fmt.Fprintln(os.Stderr, "provider failed fixture-secret")
 		return 31
+	case "renew-skip":
+		var resource struct {
+			ID string `json:"id"`
+		}
+		path := filepath.Join(options["--path"][0], "certificates", options["--cert.name"][0]+".json")
+		data, err := os.ReadFile(path)
+		if err != nil || json.Unmarshal(data, &resource) != nil || resource.ID != options["--cert.name"][0] {
+			return 36
+		}
+		return 0
 	case "wait":
 		executable, _ := os.Executable()
 		descendant := exec.Command(executable)
@@ -115,7 +130,7 @@ func legoFixture() int {
 	if err := os.MkdirAll(native, 0700); err != nil {
 		return 26
 	}
-	certificatePEM, issuerPEM, keyPEM, err := material(options["--domains"])
+	certificatePEM, issuerPEM, keyPEM, err := materialFor(options["--domains"], os.Getenv("MANAGER_KEY_TYPE"), nil)
 	if err != nil {
 		return 27
 	}
