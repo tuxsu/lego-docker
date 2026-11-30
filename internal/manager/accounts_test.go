@@ -89,6 +89,7 @@ func TestUsedAccountFaultNeverSilentlyRegistersAgain(test *testing.T) {
 				test.Fatal(err)
 			}
 			root := lego.NativePath(dataDirectory, configuration.Certificates[0])
+			statePath := filepath.Join(dataDirectory, "state", "accounts", filepath.Base(root)+".json")
 			accounts, err := filepath.Glob(filepath.Join(root, "accounts", "*", "*", "account.json"))
 			if err != nil || len(accounts) != 1 {
 				test.Fatalf("account fixture missing: %v %v", accounts, err)
@@ -121,11 +122,11 @@ func TestUsedAccountFaultNeverSilentlyRegistersAgain(test *testing.T) {
 				data, _ := json.Marshal(record)
 				err = os.WriteFile(recordPath, data, 0600)
 			case "missing marker":
-				err = os.Remove(filepath.Join(root, "account-state.json"))
+				err = os.Remove(statePath)
 			case "missing account directory and marker":
-				err = errors.Join(os.RemoveAll(filepath.Join(root, "accounts")), os.Remove(filepath.Join(root, "account-state.json")))
+				err = errors.Join(os.RemoveAll(filepath.Join(root, "accounts")), os.Remove(statePath))
 			case "future state":
-				err = os.WriteFile(filepath.Join(root, "account-state.json"), []byte(`{"schema_version":99}`), 0600)
+				err = os.WriteFile(statePath, []byte(`{"schema_version":99}`), 0600)
 			}
 			if err != nil {
 				test.Fatal(err)
@@ -147,6 +148,41 @@ func TestUsedAccountFaultNeverSilentlyRegistersAgain(test *testing.T) {
 				test.Fatalf("account fault registered a replacement: %q", registrations)
 			}
 		})
+	}
+}
+
+func TestAccountNativeDirectoryLossNeverRegistersReplacement(test *testing.T) {
+	filename, dataDirectory, trace := fixtureConfig(test)
+	data, err := os.ReadFile(filename)
+	if err != nil {
+		test.Fatal(err)
+	}
+	data = append(data, []byte("  - name: second\n    domains: [second.example.com]\n    env:\n      FIXTURE_PROCESS: lego\n      FIXTURE_TRACE: "+trace+"\n      CF_DNS_API_TOKEN: fixture-secret\n")...)
+	if err := os.WriteFile(filename, data, 0600); err != nil {
+		test.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	if cli.Execute(context.Background(), []string{"issue", "--no-deploy", "--name", "example", "--config", filename}, &stdout, &stderr) != 0 {
+		test.Fatal(stderr.String())
+	}
+	configuration, err := config.Load(filename, config.Overrides{})
+	if err != nil {
+		test.Fatal(err)
+	}
+	if err := os.RemoveAll(lego.NativePath(dataDirectory, configuration.Certificates[0])); err != nil {
+		test.Fatal(err)
+	}
+	if cli.Execute(context.Background(), []string{"issue", "--no-deploy", "--name", "second", "--config", filename}, &stdout, &stderr) == 0 {
+		test.Fatal("lost native directory silently registered a replacement shared account")
+	}
+	if registrations, _ := os.ReadFile(trace + ".registrations"); string(registrations) != "r" {
+		test.Fatalf("lost account was registered again: %q", registrations)
+	}
+	if calls, _ := os.ReadFile(trace); string(calls) != "x" {
+		test.Fatalf("lost account reached Lego: %q", calls)
+	}
+	if _, err := os.Stat(filepath.Join(dataDirectory, "certificates", "example", "privkey.pem")); err != nil {
+		test.Fatal("previous valid certificate was lost")
 	}
 }
 

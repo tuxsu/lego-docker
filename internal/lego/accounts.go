@@ -23,8 +23,8 @@ type accountState struct {
 	CA            certificate.CAIdentity `json:"ca"`
 }
 
-func prepareAccount(directory string, policy config.Certificate) error {
-	path := filepath.Join(directory, "account-state.json")
+func prepareAccount(dataDirectory, directory string, policy config.Certificate) error {
+	path := filepath.Join(dataDirectory, "state", "accounts", filepath.Base(directory)+".json")
 	var state accountState
 	err := storage.ReadJSON(path, &state)
 	if err == nil {

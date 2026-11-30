@@ -52,7 +52,7 @@ func run(ctx context.Context, binary, dataDirectory string, policy config.Certif
 		return err
 	}
 	defer func() { result = errors.Join(result, release()) }()
-	if err := prepareAccount(directory, policy); err != nil {
+	if err := prepareAccount(dataDirectory, directory, policy); err != nil {
 		return err
 	}
 	executable, err := os.Executable()

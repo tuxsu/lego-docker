@@ -67,12 +67,13 @@ identity, registration and private key before reusing an account. Leaf resources
 use `certificates/<managed-name>.<key_type>.*`, so names and Key Types retain
 independent certificate keys while sharing one account key.
 
-Manager writes `account-state.json` before the first child process. An existing
-marker, account directory or saved native certificate resources prevent missing,
+Manager writes `<data>/state/accounts/<account-id>.json` before the first child
+process. This usage record survives loss of the native directory. An existing
+record, account directory or saved native certificate resources prevent missing,
 invalid or unregistered account files from being treated as a fresh account. Ordinary issuance refuses these
 states and preserves diagnostic material; restoring the original account is
 handled by the account-recovery workflow. Keep this whole native directory,
-including accounts, marker and resources, on persistent storage. Do not initialize
+including accounts and resources, and the state directory on persistent storage. Do not initialize
 a separate default-domain-named certificate and expect discovery automatically.
 
 Manager validates actual PEM material, independent of Lego resource JSON or Hook
