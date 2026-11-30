@@ -24,6 +24,7 @@ type daemonRun struct {
 	trigger   time.Time
 	retryOnly bool
 	startup   bool
+	reconcile bool
 }
 
 type daemonRunKey struct{}
@@ -70,7 +71,7 @@ func (manager *Manager) taskPhases(ctx context.Context, name string) (bool, bool
 }
 
 func operationNow(ctx context.Context) time.Time {
-	if run, ok := ctx.Value(daemonRunKey{}).(daemonRun); ok {
+	if run, ok := ctx.Value(daemonRunKey{}).(daemonRun); ok && run.clock != nil {
 		return run.clock.Now().UTC()
 	}
 	return time.Now().UTC()
@@ -190,10 +191,10 @@ func (manager *Manager) operation(ctx context.Context, policy config.Certificate
 		settings.MaxAttempts > 0 && previous.Attempts >= uint64(settings.MaxAttempts))
 	if daemon {
 		if previous != nil {
-			if previous.FinishedAt != nil && !previous.FinishedAt.Before(run.trigger) {
+			if !run.reconcile && previous.FinishedAt != nil && !previous.FinishedAt.Before(run.trigger) {
 				return nil
 			}
-			if exhausted && (run.startup || run.retryOnly) {
+			if exhausted && (run.startup || run.retryOnly || run.reconcile) {
 				return nil
 			}
 			if previous.Classification == "permanent" &&

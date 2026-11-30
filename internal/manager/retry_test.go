@@ -170,6 +170,7 @@ func TestDaemonCorruptDeploymentStateIsPermanent(test *testing.T) {
 	for _, content := range []string{`{"version":99,"records":{"future":true}}`, `{broken`} {
 		test.Run(content, func(test *testing.T) {
 			configuration, _ := deploymentFixture(test)
+			configuration.Docker.WatchEvents = false
 			configuration.Scheduler.RunOnStart = false
 			path := filepath.Join(configuration.Storage.Path, "state", "example", "deployments.json")
 			if err := os.WriteFile(path, []byte(content), 0600); err != nil {
@@ -215,6 +216,7 @@ func retryDaemon(test *testing.T, service *manager.Manager, clock *controlledClo
 
 func TestDaemonDeploymentRetrySurvivesRestartWithoutCertificateAttempt(test *testing.T) {
 	configuration, fixture := deploymentFixture(test)
+	configuration.Docker.WatchEvents = false
 	configuration.Scheduler.RunOnStart = false
 	configuration.Scheduler.Retry.Jitter = false
 	configuration.Scheduler.Retry.InitialInterval = 10 * time.Second
@@ -362,6 +364,7 @@ func TestDaemonRetryStatusAndConfigurationIdentity(test *testing.T) {
 
 func TestDaemonManualDeploymentCoalescesSavedRetry(test *testing.T) {
 	configuration, fixture := deploymentFixture(test)
+	configuration.Docker.WatchEvents = false
 	configuration.Scheduler.RunOnStart = false
 	configuration.Scheduler.Retry.Jitter = false
 	var down atomic.Bool
@@ -496,6 +499,7 @@ func TestDaemonExhaustedRetryRemainsExhaustedAfterRestart(test *testing.T) {
 
 func TestDaemonDockerFailureKeepsOtherCertificateIndependent(test *testing.T) {
 	configuration, fixture := deploymentFixture(test)
+	configuration.Docker.WatchEvents = false
 	configuration.Scheduler.RunOnStart = false
 	executable, _ := os.Executable()
 	configuration.Lego.Binary = executable
@@ -529,6 +533,7 @@ func TestDaemonDockerFailureKeepsOtherCertificateIndependent(test *testing.T) {
 
 func TestDaemonCancellationDuringRetryRetainsProcessLockOwnership(test *testing.T) {
 	configuration, fixture := deploymentFixture(test)
+	configuration.Docker.WatchEvents = false
 	configuration.Scheduler.RunOnStart = false
 	configuration.Scheduler.Retry.Jitter = false
 	var block atomic.Bool
@@ -596,5 +601,47 @@ func TestDaemonCancellationDuringRetryRetainsProcessLockOwnership(test *testing.
 	}
 	if _, err := service.Snapshot(ctx, "example"); err != nil {
 		test.Fatalf("retry did not release global slot: %v", err)
+	}
+}
+
+func TestDaemonDeploymentHintsRespectSavedRetryPolicy(test *testing.T) {
+	for _, limit := range []int{0, 1} {
+		test.Run(map[int]string{0: "backoff", 1: "exhausted"}[limit], func(test *testing.T) {
+			configuration, fixture := deploymentFixture(test)
+			configuration.Scheduler.RunOnStart = false
+			configuration.Scheduler.Retry.InitialInterval = time.Hour
+			configuration.Scheduler.Retry.MaxInterval = time.Hour
+			configuration.Scheduler.Retry.MaxAttempts = limit
+			configuration.Scheduler.Retry.Jitter = false
+			configuration.Docker.ReconnectInterval = 30 * time.Millisecond
+			configuration.Docker.ReconcileInterval = 30 * time.Millisecond
+			var discoveries, connections atomic.Int32
+			fixture.handle = func(writer http.ResponseWriter, request *http.Request) bool {
+				if strings.HasSuffix(request.URL.Path, "/events") {
+					connections.Add(1)
+					http.Error(writer, "unavailable", http.StatusServiceUnavailable)
+					return true
+				}
+				if request.URL.Path == "/v1.52/containers/json" {
+					discoveries.Add(1)
+					http.Error(writer, "unavailable", http.StatusServiceUnavailable)
+					return true
+				}
+				return false
+			}
+			service := manager.New(configuration, nil)
+			clock := newClock()
+			clock.now = time.Now().UTC().Add(-time.Minute)
+			stop := retryDaemon(test, service, clock)
+			clock.next(test)
+			eventually(test, func() bool { return connections.Load() >= 3 })
+			timer := time.NewTimer(100 * time.Millisecond)
+			<-timer.C
+			stop()
+			retry := retryStatus(test, service, "deployment")
+			if discoveries.Load() != 2 || retry["attempts"] != float64(1) {
+				test.Fatalf("deployment hints bypassed saved retry policy: discoveries=%d retry=%+v", discoveries.Load(), retry)
+			}
+		})
 	}
 }

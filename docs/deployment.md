@@ -25,17 +25,25 @@ Each command performs one round without Manager retry scheduling. Ordinary
 deployment skips copy and commands only when the previous record is `success`
 and all of these still match: target, container ID, inspected `StartedAt`, actual
 snapshot content fingerprint and effective deployment-rule fingerprint.
-Inspection failures cannot reuse a successful record. A skip preserves the
+The same configured remote paths must also contain exactly the expected bytes.
+Inspection or remote-read failures cannot reuse a successful record. A skip preserves the
 successful record, its attempt count and timestamps. Changed material, rules,
 container identity or start time, and failed, uncertain, pending or missing
 records all require another attempt when a container is available.
 
 `deploy --force` bypasses the success comparison for all selected certificates;
 it never forces issuance or renewal. Discovery and inspection still run each
-round. This comparison does not detect someone editing files inside an otherwise
-unchanged running container. Remote drift checks and event-driven reconciliation
-belong to ticket 09; daemon scheduling is described in `docs/daemon.md`, and
-persistent retry backoff remains with ticket 08.
+round. Daemon events and periodic reconciliation reuse this same operation;
+see `docs/daemon.md`. Persistent certificate retry backoff remains ticket 08.
+
+For a candidate skip, each configured file is read through the SDK under the
+same container lock used for copy/commands. Reads validate paths and archive
+entries and are bounded to 16 MiB per file, at most five files per target and
+one API timeout per read. A missing file, changed content or failed verification
+requires another full target copy and reload; copy preflight still rejects
+unsafe paths. Unchanged remote contents skip both copy and reload. The check
+compares content, not remote metadata; every actual copy preserves configured
+UID, GID and mode. Nothing hashes or logs remote private-key contents.
 
 Each target matches every running container satisfying all configured labels,
 including labels whose configured value is empty. The adapter negotiates the
@@ -83,7 +91,7 @@ be effective and validated.
 Each deployment acquires a Manager concurrency slot, then
 `<data>/locks/<certificate>.lock`, then one
 `<data>/locks/container-<sha256(container ID)>.lock` at a time. Different Manager
-processes and certificates using the same data namespace serialize copy and
+processes and certificates using the same data namespace serialize verification, copy and
 commands against the same container. The certificate lock covers snapshot
 recovery, the entire remote round and the final atomic state write. Lock files
 remain in place. Manager's standalone `Snapshot` method releases its lock before
@@ -94,7 +102,7 @@ released lock.
 The deep deployment Module's `deploy.Apply(ctx, adapter, root, policy, snapshot,
 logger) error` requires the caller to hold that certificate lock and to supply a
 validated snapshot. It owns discovery, container locks, copy, commands, partial
-failure isolation and state commit using the real Docker adapter.
+failure isolation, remote content verification and state commit using the real Docker adapter.
 `deploy.ApplyForced` has the same arguments and bypasses only the successful
 record comparison.
 `docker.Client.List` may return partial results together with an error; callers
@@ -111,8 +119,11 @@ bytes. `success` is saved only after all files and commands complete. Missing
 matches use a target-only pending record. Each subsequent round replaces obsolete
 container records with the current discovery result and increments attempts for
 the same target/container pair when attempted, preserving skipped successes.
-This bounds retained container history to the
-current round. Corrupt JSON, trailing data and unsupported versions fail before
+An authoritative scan prunes obsolete containers. If discovery fails without
+usable results, current records for the same target/rule are retained alongside
+one failed discovery record per target, so an outage cannot erase still-related
+successes or retry candidates. Repeated outages do not append history.
+Corrupt JSON, trailing data and unsupported versions fail before
 remote writes; they are not silently reset.
 
 State writes reuse the certificate-locked atomic-write primitive. If state commit
@@ -144,3 +155,10 @@ all deployment-rule inputs, restart/rebuild, prior failed/uncertain/pending
 records, forced repeat, inspection failure, partial CLI failures and deployment
 recovery without another Lego call. Assertions use process invocations, SDK HTTP
 requests, copied bytes and the resulting secret-free records.
+
+Event/drift tests additionally cover new/restarted/rebuilt containers, missed
+events recovered by reconnect scanning, disabled event watching with periodic
+repair, missing/corrupt remote files and reloads, unchanged content, duplicate
+events, bounded storms, cancellation with queued work, repeated independent
+failures and obsolete-record cleanup. Lego process invocation counts remain
+unchanged during deployment-only reconciliation.
