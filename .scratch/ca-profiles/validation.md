@@ -82,3 +82,12 @@
 - 官方 Lego CLI 对真实测试 CA 的注册、EAB、原账户恢复和账户复用。
 - Linux 本地文件系统上的 flock、进程死亡恢复及原子发布运行效果。
 - 三种目标架构的镜像构建、s6 生命周期和 Docker Engine 实际部署；交叉编译及 HTTP fixture 不代替这些验证。
+
+## 07 Manager 组合与独立 image fixture
+
+2026-12-01，Windows amd64、Go 1.27.1；完整命令、失败记录、版本和边界见 [07 Answer](issues/07-examples-and-acceptance.md#answer)，58 条故事逐项归属见[矩阵](acceptance-matrix.md)。实现提交 `736fc83` 已合入最新 integration `b28b104`，形成 `767b51e12646fed3d7db419f99e5c9b517d27658`（tree `c11eda6b0a91f1d62d756727d1ebeb558fa2ebad`）；合并仅增加此前 05 的文档证据。
+
+- 独立 image fixture 的公开 Manager RED→GREEN 已实际执行：旧占位账户导致首次 Issue 后下一次 Once 因缺原账户密钥失败；修正为真实 v5 `id`／`email`／`server`／`registration.accountURL` 和独立账户私钥后，原生构建真实 child，Issue 加两次 Once 均通过且账户 JSON／密钥字节不变。Linux checksum 入口同步修改但未运行。
+- 真实 CLI／Manager 子进程组合覆盖 EAB 值、文件、混合和反向混合四种来源下的双证书共享账户、凭据轮换、原账户恢复、原叶密钥保持；补齐新身份旧重试失效、活动 daemon 下冲突命令／第二 daemon 的退出 78 和只读放行、账户故障下匹配快照部署及切换后的 force 拒绝。复用既有 fixture／HTTP adapter，没有新 Mock 框架。
+- 全量普通测试通过（Manager 107.163s），vet、格式／差异检查、原生 Manager 构建通过；CGO 关闭时 linux/amd64、linux/arm64、linux/arm/v7 的 Manager、独立 fixture 和 Manager 测试程序全部交叉编译成功。合并后另跑公开入口定向回归通过（Manager 10.431s）。
+- 默认配置全量 `go test -race -count=1 -timeout=600s ./...` 通过，退出 0（Manager 517.142s、CLI 64.019s）；使用指定 llvm-mingw CC、CGO_ENABLED=1、未设置 GORACE，没有调整退出等待。没有运行 Docker、WSL、Linux 产物或真实 CA；官方 CLI 的独立 HTTPS 探测继续归属前述原票，不作为本票组合成功的替代证据。最终独立 Standards／Spec 评审由 parent 另行完成，07 和整体规格保持 claimed。

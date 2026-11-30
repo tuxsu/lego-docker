@@ -6,6 +6,8 @@
 
 ## Decisions-so-far
 
+- [07 示例、恢复指引与整体验收](issues/07-examples-and-acceptance.md#answer) 已完成实现并合入最新 integration 文档：独立 image fixture 经公开 Manager 入口实际 RED→GREEN，四种 EAB 来源的双证书共享／轮换／恢复及冲突、旧重试失效、匹配部署组合通过；完整配置、Secret 挂载、备份排查与 58 条故事矩阵已落库。全量普通、默认全量 race（Manager 517.142s）、vet、原生构建、三架构 Manager／fixture／测试编译和合并后定向回归通过。Windows 证据不代表 Linux／真实 CA／镜像／s6；独立双审未完成，07 和规格保持 claimed。
+
 - [05 CA 身份切换与安全部署闭环](issues/05-ca-switch-deployment.md#answer) 已完成并合入 06：共享材料匹配规则、完整非敏感重试/缓存身份、只读 CA 来源状态和安全日志；失败切换不能经 CLI 后续部署悄悄发布，普通/force 在 Docker HTTP 前拒绝不匹配，账户故障不阻断匹配快照或健康 CA。公开 CLI/Manager、真实子进程及 Docker HTTP fixture 覆盖切换、Hook/导出失败保护、daemon 下一任务、事件/协调/独立重试。独立 05 普通全量及合并 06 后相关普通/race、vet、三架构编译通过；保留 Snapshot/ownPolicy 契约。最终组合全量/race、独立双审和真实 Linux/CA 验收边界见 Answer，整体规格仍 claimed。
 
 - [06 跨进程 CA 配置冲突保护](issues/06-active-config-conflicts.md#answer) 已完成 Windows fixture 验证：Manager 深拷贝启动配置；共享 OS 所有权贯穿修改批次及 daemon 清理，以有效证书→完整 CA 身份绑定判断冲突，凭据／未使用 profile／显式绑定后的列表重排不误报。冲突修改命令与第二 daemon 返回 78＋restart，只读诊断仍可用；真实进程覆盖同配置协作、取消、硬杀最后所有者后残留记录接管及无 Lego/目标访问。普通全量、两组定向 race、vet、三架构 Linux 编译及合并最新 integration 后回归通过；Linux 运行和默认完整 race 未执行，精确版本与锁协议见 Answer。
