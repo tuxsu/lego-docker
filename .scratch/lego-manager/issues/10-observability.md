@@ -43,3 +43,5 @@ Blocked by: 07
 - 不存在的配置路径返回错误，但 `errors.Is(err, os.ErrNotExist)` 为 false。
 
 临时程序执行后已删除，未遗留新的测试或改变生产实现。上述结果是待修复缺陷的复现证据，不是日志验收通过；本票据仍须建立正式 red-green 回归。auto 颜色项目前仍为静态核查结论。
+
+2026-11-30 运行入口核查补充：镜像 PID 1 为 s6，不能把给 PID 1 发 HUP 等同于 Go daemon 已收到 HUP。固定 s6 版本的 CMD 信号转发也不包含 HUP，见 `research/build.md` 及仓库外完整构建研究。10/11 的运行说明和 Linux 测试须给出实际到达被监督 Manager 的重载途径，不能只测试裸 Go 进程后宣称容器重载已通过。日志级别仍遵循 CLI > env > YAML，已有 LOG_LEVEL 或命令行覆盖不会被文件值反向覆盖；如建议原子替换配置文件进行重载，应使用父目录挂载，避免单文件 bind mount 仍指向旧 inode。
