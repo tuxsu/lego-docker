@@ -10,6 +10,7 @@
 
 ## Decisions-so-far
 
+- [09 事件和远端漂移](issues/09-events-and-drift.md) 已完成；独立分支 `ticket/09-events-and-drift` 从 `9830f55` 实施，并确认本地 integration 合并 Already up to date。单部署 worker/可选 listener、有界去重与合并、配置重连退避及恢复扫描、独立周期扫描均只调用既有 Deploy，不增加 Lego 调用；正常跳过先在单容器锁下限量读取远端实际内容，漂移后保留元数据重新复制/reload。发现失败保留相关当前记录，权威扫描清理旧容器。仅向 daemon.go 加一个生命周期 hook，保留 08/10/11 分工。全项目普通测试、vet、模块验证、gofmt/diff、完整默认 Windows race（Manager 202.022 秒）及 Linux 三架构交叉编译通过；最后增强的字节断言另经定向 race 验证。未执行 Docker/WSL/生产 ACME、push/PR 或 Linux 容器验收；非事务复制、TOCTOU、远端 Exec 终止不确定性仍保留，接口和真实验证范围见 Answer 与运维文档。
 - [07 daemon 与共享锁](issues/07-daemon-and-locks.md) 已完成；实施 `afb2ad0`，通过 `21364c5` 合入最新集成 `5b702b8` 并保留双方 map 记录。严格五字段 Cron/时区/证书覆盖，启动复用与普通检查、不补跑；Manager 的 slot→证书→容器锁顺序集中，phase 结果独立，status 只读实际计划和已知部署。全项目普通测试、vet、模块校验、完整默认 Windows race（Manager 190.554 秒）、Linux 三架构和 Linux 测试二进制编译通过；最后合并仅文档，已核对代码完全相同，未重复检查。Linux 信号/flock/s6 运行验收未执行。08 持有 daemon/重试状态写集，09 通过既有 Deploy 接入事件/漂移；完整入口、结果结构和 Linux 执行命令见 Answer 与 `docs/daemon.md`。
 - [06 单次收敛与部署幂等](issues/06-once-and-idempotency.md) 已完成；实施 `1505cb9`，合并最新集成 `05b0928`，保留 `status --output` 和 03 timeout 修正。默认/once 由 Manager 选择缺失申请或已有证书检查，CLI 随后部署；普通部署仅跳过身份、StartedAt、内容及规则指纹均相同的成功记录，force 绕过成功比较。失败隔离且不长期重试，部署失败不触发 ACME。全量普通测试、vet、模块验证、默认 Windows race（manager 167.823 秒）及 Linux 三架构交叉编译通过。未执行 Docker/WSL/真实 ACME 或 Linux 运行验收；07/08 调度重试、09 远端漂移和 10 日志保持分工，接口与限制见运维文档和票据 Answer。
 - [04 CLI 契约补全](issues/04-renew-and-config-drift.md) 保持 resolved；`9be70d9` 将规范选项修正为 `status --output text|json`，公开 CLI 回归先红后绿，并明确验证非法值的诊断与非零退出。全部普通测试、vet 和定向 race 通过；同步运维文档与 Answer，不增加未发布的旧选项别名。
