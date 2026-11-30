@@ -136,12 +136,18 @@ func Load(filename string, overrides Overrides) (*Config, error) {
 	if len(configuration.Defaults.CAs) == 0 {
 		return nil, fmt.Errorf("defaults.cas must contain at least one CA profile")
 	}
+	secretSet := make(map[string]bool)
 	profiles := make(map[string]CAProfile)
 	for index, profile := range configuration.Defaults.CAs {
 		if !safeName.MatchString(profile.Name) || profiles[profile.Name].Name != "" {
 			return nil, fmt.Errorf("CA profile %d: invalid or duplicate name", index+1)
 		}
 		if err := validateCA(profile); err != nil {
+			return nil, fmt.Errorf("CA profile %d: %w", index+1, err)
+		}
+		profileNode := child(child(document.Content[0], "defaults"), "cas").Content[index]
+		profile.EAB, err = resolveEAB(profile.EAB, child(profileNode, "eab"), secretSet)
+		if err != nil {
 			return nil, fmt.Errorf("CA profile %d: %w", index+1, err)
 		}
 		profiles[profile.Name] = profile
@@ -158,6 +164,7 @@ func Load(filename string, overrides Overrides) (*Config, error) {
 		certificate.Email = profile.Email
 		certificate.Server = profile.Server
 		certificate.accountIdentity = AccountIdentity{name: profile.Name, server: profile.Server, email: profile.Email}
+		certificate.eab = profile.EAB
 		certificate.KeyType = strings.ToLower(precedence(certificate.KeyType, defaults.KeyType))
 		certificate.Cron = precedence(certificate.Cron, configuration.Scheduler.Cron)
 		certificate.DNS = precedence(certificate.DNS, defaults.DNS)
@@ -198,7 +205,6 @@ func Load(filename string, overrides Overrides) (*Config, error) {
 			}
 		}
 	}
-	secretSet := make(map[string]bool)
 	if err := collectSecrets(configuration.Defaults.Env, secretSet); err != nil {
 		return nil, err
 	}

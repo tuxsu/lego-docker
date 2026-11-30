@@ -104,10 +104,10 @@ func (identity AccountIdentity) Email() string  { return identity.email }
 
 type EAB struct {
 	Enabled  bool   `yaml:"enabled" json:"-"`
-	KID      string `yaml:"kid" json:"-"`
-	HMAC     string `yaml:"hmac" json:"-"`
-	KIDFile  string `yaml:"kid_file" json:"-"`
-	HMACFile string `yaml:"hmac_file" json:"-"`
+	KID      string `yaml:"kid,omitempty" json:"-"`
+	HMAC     string `yaml:"hmac,omitempty" json:"-"`
+	KIDFile  string `yaml:"kid_file,omitempty" json:"-"`
+	HMACFile string `yaml:"hmac_file,omitempty" json:"-"`
 }
 
 type Certificate struct {
@@ -123,7 +123,10 @@ type Certificate struct {
 	Cron            string            `yaml:"cron" json:"cron"`
 	Deploy          []Target          `yaml:"deploy" json:"deploy"`
 	accountIdentity AccountIdentity
+	eab             EAB
 }
+
+func (certificate Certificate) EAB() EAB { return certificate.eab }
 
 func (certificate Certificate) AccountIdentity() AccountIdentity {
 	return certificate.accountIdentity

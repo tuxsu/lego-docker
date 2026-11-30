@@ -15,7 +15,7 @@ import (
 
 const redacted = "[REDACTED]"
 
-var sensitiveKey = regexp.MustCompile(`(?i)(password|passwd|secret|token|authorization|private.?key|api.?key|credential)`)
+var sensitiveKey = regexp.MustCompile(`(?i)(password|passwd|secret|token|authorization|private.?key|api.?key|credential|(^|[._-])(eab|kid|hmac)([._-]|$))`)
 var privatePatterns = streamPatterns(nil)
 var urlCredentials = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^\s/@]+(?::[^\s/@]*)?@`)
 var urlQuery = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://[^\s?]+)\?[^\s]*`)

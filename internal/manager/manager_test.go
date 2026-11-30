@@ -65,7 +65,7 @@ func legoFixture() int {
 	options := make(map[string][]string)
 	for index := 1; index < len(arguments); index++ {
 		name := arguments[index]
-		if name == "--accept-tos" || name == "--force-cert-domains" || name == "--renew-force" {
+		if name == "--accept-tos" || name == "--force-cert-domains" || name == "--renew-force" || name == "--eab" {
 			options[name] = []string{"true"}
 			continue
 		}
@@ -74,6 +74,9 @@ func legoFixture() int {
 		}
 		index++
 		options[name] = append(options[name], arguments[index])
+	}
+	if code := eabFixture(options); code != 0 {
+		return code
 	}
 	if os.Getenv("LEGO_RENEW_FORCE") != "" || os.Getenv("LEGO_CERT_NAME") != "" ||
 		os.Getenv("CF_DNS_API_TOKEN") != "fixture-secret" ||

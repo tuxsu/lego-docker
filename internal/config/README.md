@@ -41,10 +41,24 @@ existing callers but are not YAML inputs. DNS credentials, certificate key type,
 renewal settings, EAB values and credential paths are not identity factors.
 
 CA profiles accept `eab.enabled`, `kid`, `hmac`, `kid_file`, and `hmac_file`.
-Enabled EAB currently fails closed until ticket 03 installs local credential
-validation and issuance support. Disabled EAB rejects residual credential
+Enabled EAB requires exactly one value or file source for each credential.
+Values support the existing `${NAME}` environment expansion. KID must be nonempty
+and contain no whitespace/control characters; HMAC must decode as base64url,
+with or without padding. Mounted secrets use the same bounded regular-file reader
+as DNS credentials. All profiles, including unused profiles, are validated without
+contacting a CA. Disabled EAB rejects residual credential
 fields. Every profile is validated, including profiles no certificate selects.
 EAB fields are excluded from JSON.
+
+Each certificate receives a private resolved EAB snapshot, separate from its
+account identity. Rotation is read on the next configuration load; an already
+registered account is reused and credentials are only relevant to later registration.
+The current Manager implementation passes EAB values to Lego v5.8.2 through
+`--eab --eab.kid <value> --eab.hmac <value>` in the existing controlled process
+invocation. These values and source paths join the common
+redaction set for structured fields, errors and bounded subprocess streams.
+This use of argv exposes values to privileged process inspection; restrict host
+process access. Credentials are never stored in Manager state.
 
 `${NAME}` environment references are expanded in YAML string values after parsing, so
 credential values cannot introduce YAML fields. Missing references are errors.

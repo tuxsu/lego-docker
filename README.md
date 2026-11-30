@@ -58,7 +58,7 @@ docker compose run --rm lego-manager status --name example-com --output json
 
 [完整配置](config.example.yaml)展示两张证书、不同 Cron/凭据、多目标、逐文件权限及自定义 argv；[最小容器配置](config.container.example.yaml)用于仅签发；[可组合的 Nginx/HAProxy 配置](examples/config.yaml)对应下面的业务示例。
 
-配置采用严格 version 1 YAML：拒绝未知字段、重复键/名称、别名/merge、空值、多文档、非法域名/路径/权限及非五段 Cron。配置上限 1 MiB。`defaults.cas` 必须是非空有序列表，每项设置唯一安全的 name、完整 ACME Directory server 和必填 email；证书通过 `ca` 选择整项配置，省略时每次加载使用当前第一项。旧 defaults 或证书级 email/server 写法不再接受。`defaults` 仍可设 dns、key_type、renew_days、env，证书级覆盖这些值及 cron，只有 DNS Provider 相同才继承全局凭据环境；显式 `renew_days: 0` 保持有效。域名集合是权威集合，删除的 SAN 不会被默默保留。EAB 结构已预留，启用时暂时明确拒绝，待凭据校验与签发支持一并交付。
+配置采用严格 version 1 YAML：拒绝未知字段、重复键/名称、别名/merge、空值、多文档、非法域名/路径/权限及非五段 Cron。配置上限 1 MiB。`defaults.cas` 必须是非空有序列表，每项设置唯一安全的 name、完整 ACME Directory server 和必填 email；证书通过 `ca` 选择整项配置，省略时每次加载使用当前第一项。旧 defaults 或证书级 email/server 写法不再接受。`defaults` 仍可设 dns、key_type、renew_days、env，证书级覆盖这些值及 cron，只有 DNS Provider 相同才继承全局凭据环境；显式 `renew_days: 0` 保持有效。域名集合是权威集合，删除的 SAN 不会被默默保留。
 
 | 设置 | 从高到低的选择顺序 |
 | --- | --- |
@@ -80,7 +80,13 @@ docker compose run --rm -v ./secrets:/run/secrets:ro lego-manager validate
 docker compose run --rm -v ./secrets:/run/secrets:ro lego-manager issue --no-deploy
 ```
 
-长期使用时也要给 daemon 配置同一只读挂载；可在本地 Compose override 添加该目录。Loader 保留官方 `*_FILE` 路径给 Lego，同时读取内容用于脱敏；文件必须是非符号链接的非空普通文件，最多 64 KiB。不同 Provider 使用其官方变量名，不能假设所有 Provider 都接受 Cloudflare 名称。凭据不应进入 git、构建参数、镜像、状态或命令 argv。
+长期使用时也要给 daemon 配置同一只读挂载；可在本地 Compose override 添加该目录。Loader 保留官方 DNS `*_FILE` 路径给 Lego，同时读取内容用于脱敏；文件必须是非符号链接的非空普通文件，最多 64 KiB。不同 Provider 使用其官方变量名，不能假设所有 Provider 都接受 Cloudflare 名称。凭据不应进入 git、构建参数、镜像或状态；DNS 凭据通过环境提供。
+
+EAB 示例见 [eab.yaml](examples/eab.yaml)。在 CA 项设置 `eab.enabled: true`，KID 通过 `kid` 或 `kid_file` 二选一，HMAC 通过 `hmac` 或 `hmac_file` 二选一；可混用来源，值和文件路径均支持 `${NAME}`。KID 不得为空或包含空白／控制字符；HMAC 必须为 base64url，支持有／无 padding。文件遵循上述安全读取规则，读取后移除首尾空白。禁用 EAB 时不得保留凭据字段；未选中的 CA 也会校验。`validate` 只验证本地格式与可读性，不证明凭据能在 CA 注册。
+
+先设置示例引用的 `EAB_DIRECTORY`、`EAB_EMAIL`、`EAB_KID`、`EAB_HMAC_FILE` 和 `CF_DNS_API_TOKEN`，将 HMAC 文件只读挂载到容器，再执行 `lego-manager validate --config /config/eab.yaml` 和 `lego-manager issue --config /config/eab.yaml --no-deploy`。Directory、邮箱和 EAB 凭据由用户从 CA 获取；Manager 不提供自动领取服务。
+
+EAB 值在加载时固定，手动命令下次启动或 daemon 重启后读取变更；轮换不改变账户身份，不强制签发或重新绑定已有账户，新值仅用于后续需要注册的操作。当前 Manager 实现通过 Lego v5.8.2 官方参数 `--eab --eab.kid <值> --eab.hmac <值>` 将凭据传入 argv，因此宿主特权进程检查可能看到参数，应限制宿主进程访问。Manager 不输出完整参数、环境或配置；EAB 值及来源路径进入统一脱敏集合，覆盖错误、子 Logger 与有界 stdout/stderr。
 
 ## Nginx 与 HAProxy 首次启动
 

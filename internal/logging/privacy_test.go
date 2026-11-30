@@ -12,6 +12,26 @@ import (
 	"lego-manager/internal/logging"
 )
 
+func TestEABKeysAreRedactedWithoutConfiguredSecretValues(t *testing.T) {
+	var output bytes.Buffer
+	logger, _, err := logging.New(options(), &output, io.Discard, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logger.With(zap.String("eab.kid", "unknown-kid-value"), zap.String("hmac_file", "unknown-source-path")).
+		Info("credential diagnostics", zap.Any("context", map[string]any{"EAB": map[string]any{"hmac": "unknown-hmac-value"}}),
+			zap.String("skid", "ordinary-value"))
+	text := output.String()
+	for _, secret := range []string{"unknown-kid-value", "unknown-source-path", "unknown-hmac-value"} {
+		if strings.Contains(text, secret) {
+			t.Fatal("EAB field escaped key-based protection")
+		}
+	}
+	if !strings.Contains(text, "ordinary-value") || !strings.Contains(text, "[REDACTED]") {
+		t.Fatal("EAB field protection removed unrelated output")
+	}
+}
+
 func TestCorePrivateBlocksRequireMatchingEnd(t *testing.T) {
 	block := "before block -----BEGIN RSA PRIVATE KEY-----\nprivate-body-one\n" +
 		"-----END EC PRIVATE KEY-----\nprivate-body-two\n-----END RSA PRIVATE KEY----- after block"

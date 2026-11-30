@@ -193,7 +193,8 @@ func TestValidateNamedCAsIsReadOnlyAndRejectsUnsafeConfigurations(t *testing.T) 
 	}{
 		{"valid", multiple, 0},
 		{"unknown CA", strings.Replace(multiple, "ca: alternate", "ca: absent", 1), 78},
-		{"enabled EAB", strings.Replace(multiple, "enabled: false", "enabled: true, kid: cli-secret-must-not-appear, hmac: cli-secret-must-not-appear", 1), 78},
+		{"enabled EAB", strings.Replace(multiple, "enabled: false", "enabled: true, kid: cli-secret-must-not-appear, hmac: c2VjcmV0", 1), 0},
+		{"invalid EAB", strings.Replace(multiple, "enabled: false", "enabled: true, kid: cli-secret-must-not-appear, hmac: '!invalid/'", 1), 78},
 		{"legacy field", strings.Replace(multiple, "    ca: alternate", "    ca: alternate\n    email: cli-secret-must-not-appear", 1), 78},
 	}
 	for _, entry := range cases {
