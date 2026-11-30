@@ -40,6 +40,16 @@
 
 实验最初使用 HTTP，CLI 在请求前拒绝；更换 HTTPS 后又发现预期“恰好一次请求”的假设不成立，因为官方客户端会重试 503。修正实验断言为至少一次且仅 Directory 路径后通过。两类初始自检失败均不能计为通过。没有联系真实 CA 或 DNS Provider，没有进行账户注册／恢复或证书签发，没有改变产品 TLS 策略。注册、恢复、Linux 文件系统及镜像验收仍未执行。
 
+## 官方 CLI 的本地恢复实验
+
+2026-12-01 执行 `go run E:/lego-cli-verification/account-recovery-probe/main.go`，源程序及合成密钥保存在仓库外，使用同一个已校验的官方 Windows Lego 5.8.2。两个独立自签名 HTTPS fixture 仅提供 Directory、Nonce 和账户查询端点；只对这些本机命令启用 `--tls-skip-verify`，没有改变产品策略。
+
+- 合成账户存在：官方命令返回 0；恰好一次 `onlyReturnExisting=true` 请求、零非预期请求，JWS 签名由原账户公钥验证通过。原密码学密钥保留，SEC1 PEM 被改写为 PKCS#8，因此原始字节不相同；账户 JSON 的 `id`、`email`、`server` 与 `registration.accountURL` 符合预期。
+- 合成账户不存在：官方命令按预期返回非零；恰好一次相同类型的查询、零非预期请求，没有改成注册；原密钥字节不变，没有账户 JSON。两个用例全部通过时实验程序返回 0。
+- 初始自检曾假定输出仍为 SEC1，报 `x509: failed to parse private key (use ParsePKCS8PrivateKey instead for this key format)`；修正解析后又因假定 `registration.uri` 报 `unexpected recovered account identity`。两次均是实验断言错误，不能算通过；检查真实文件并改用 PKCS#8／实际 v5 字段后，最终自检通过。
+
+实验同时暴露集成版本 `fdc46b3` 的真实兼容性缺口：账户解析器期待 `accountID` 与 `registration.uri`，02 的合成 fixture 也采用相同假设。当前状态为**待 04 修复并回归**；已通知其使用实际 v5 JSON 增加独立回归。02 的 Mock 通过不能当作官方账户数据兼容性的证明。本实验也不证明真实 CA 恢复、Manager 故障恢复、硬杀／断电安全或证书签发。
+
 ## 待 Linux 验证
 
 - 官方 Lego CLI 对真实测试 CA 的注册、EAB、原账户恢复和账户复用。
