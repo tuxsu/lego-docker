@@ -14,6 +14,13 @@
 
 各 ticket 的 Answer 记录该票实际执行的命令、代码版本和环境。合并后的组合验证及独立 Standards／Spec 审查在完成后补充。
 
+### 01：具名配置与只读校验
+
+- 已快进合入 `aa6e6bc53c9b863a2cac0d5c9d88517b025fe4c3`。独立 merger 确认集成树与源树相同，树哈希为 `68c22897f932c79e9d44c6caa518c62261a107ec`，合并前后资格检查通过且双方工作树干净。
+- [01 的 Answer](issues/01-named-ca-validation.md#answer) 记录公开配置／CLI 的 RED→GREEN、全量普通测试、全量 race、vet 和差异检查。全量 race 中 CLI 64.765s、Manager 233.285s；最后仅修正 missing-list fixture 后，该配置回归的普通与 race 检查再次通过。
+- 后续合入的研究／交接文档未改变产品和测试内容；merger 复用上述验证，没有因快进合并重复运行同一组耗时测试。树相等仅用于确认内容，不代替命令结果及环境适用性判断。
+- 此时共享账户和 EAB 尚未交付；启用 EAB 明确拒绝，避免按非 EAB 方式静默运行。本阶段通过不代表整份 CA 规格通过。
+
 ## 待 Linux 验证
 
 - 官方 Lego CLI 对真实测试 CA 的注册、EAB、原账户恢复和账户复用。
