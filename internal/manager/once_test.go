@@ -120,7 +120,7 @@ func TestOnceDockerInitializationFailureKeepsIssuedMaterial(test *testing.T) {
 	test.Setenv("DOCKER_CERT_PATH", test.TempDir())
 	test.Setenv("DOCKER_TLS_VERIFY", "1")
 	var stdout, stderr bytes.Buffer
-	if code := cli.Execute(context.Background(), []string{"once", "--config", saveCLIConfig(test, configuration)}, &stdout, &stderr); code != 1 {
+	if code := cli.Execute(context.Background(), []string{"once", "--config", saveCLIConfig(test, configuration)}, &stdout, &stderr); code != 78 {
 		test.Fatalf("Docker failure did not propagate: %d %s %s", code, stdout.String(), stderr.String())
 	}
 	if _, err := manager.New(configuration, nil).Snapshot(context.Background(), "example"); err != nil {

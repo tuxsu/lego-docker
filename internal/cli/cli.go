@@ -147,7 +147,7 @@ func Execute(ctx context.Context, arguments []string, stdout, stderr io.Writer) 
 	if err := command.ExecuteContext(ctx); err != nil {
 		_, _ = fmt.Fprintln(stderr, "error:", err)
 		var permanent *configurationError
-		if errors.As(err, &permanent) {
+		if errors.As(err, &permanent) || errors.Is(err, manager.ErrPermanent) {
 			return 78
 		}
 		return 1
