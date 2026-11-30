@@ -24,6 +24,7 @@ func TestDaemonCoalescesEventStormAndCancelsQueuedReconcile(test *testing.T) {
 	block := make(chan struct{})
 	started := make(chan struct{}, 1)
 	events := make(chan string)
+	ready := make(chan struct{}, 1)
 	var gated atomic.Bool
 	var release sync.Once
 	test.Cleanup(func() { release.Do(func() { close(block) }) })
@@ -32,6 +33,10 @@ func TestDaemonCoalescesEventStormAndCancelsQueuedReconcile(test *testing.T) {
 			writer.Header().Set("Content-Type", "application/json")
 			writer.WriteHeader(http.StatusOK)
 			writer.(http.Flusher).Flush()
+			select {
+			case ready <- struct{}{}:
+			default:
+			}
 			for {
 				select {
 				case <-request.Context().Done():
@@ -65,10 +70,19 @@ func TestDaemonCoalescesEventStormAndCancelsQueuedReconcile(test *testing.T) {
 	clock := newClock()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- manager.New(configuration, nil).Daemon(ctx, "", clock) }()
+	service := manager.New(configuration, nil)
+	go func() { done <- service.Daemon(ctx, "", clock) }()
 	test.Cleanup(cancel)
 	clock.next(test)
-	eventually(test, func() bool { return lists.Load() >= 4 })
+	select {
+	case <-ready:
+	case <-time.After(10 * time.Second):
+		test.Fatal("daemon did not open event stream")
+	}
+	eventually(test, func() bool {
+		statuses, err := service.Status(ctx, "example")
+		return err == nil && statuses[0].Deployment.State == "success"
+	})
 	gated.Store(true)
 	select {
 	case events <- "{\"Type\":\"container\",\"Action\":\"start\"}\n":

@@ -1,6 +1,6 @@
 # Final review account-lifecycle fixes
 
-Status: implemented; required checks executed, with one reproduced preexisting full-race failure
+Status: P2s independently accepted and integrated at `965e7fc`; historical full-race failure and subsequent test-only readiness repair are tracked in [reconcile-readiness.md](reconcile-readiness.md).
 
 ## Scope and revisions
 
