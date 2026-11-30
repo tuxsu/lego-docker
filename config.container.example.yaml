@@ -12,8 +12,10 @@ lego:
 docker:
   enabled: false
 defaults:
-  server: https://acme-staging-v02.api.letsencrypt.org/directory
-  email: operator@example.invalid
+  cas:
+    - name: letsencrypt-staging
+      server: https://acme-staging-v02.api.letsencrypt.org/directory
+      email: operator@example.invalid
   dns: cloudflare
 certificates:
   - name: example

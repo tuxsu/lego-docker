@@ -112,7 +112,6 @@ func Load(filename string, overrides Overrides) (*Config, error) {
 			LevelCase: "lower", Name: true, Stacktrace: "error", CommandOutput: true, MaxLineBytes: 4096,
 		},
 		Defaults: Defaults{
-			Server:  "https://acme-v02.api.letsencrypt.org/directory",
 			KeyType: "ec256",
 		},
 	}
@@ -134,12 +133,31 @@ func Load(filename string, overrides Overrides) (*Config, error) {
 	if err := validateDefaults(configuration.Defaults); err != nil {
 		return nil, fmt.Errorf("defaults: %w", err)
 	}
+	if len(configuration.Defaults.CAs) == 0 {
+		return nil, fmt.Errorf("defaults.cas must contain at least one CA profile")
+	}
+	profiles := make(map[string]CAProfile)
+	for index, profile := range configuration.Defaults.CAs {
+		if !safeName.MatchString(profile.Name) || profiles[profile.Name].Name != "" {
+			return nil, fmt.Errorf("CA profile %d: invalid or duplicate name", index+1)
+		}
+		if err := validateCA(profile); err != nil {
+			return nil, fmt.Errorf("CA profile %d: %w", index+1, err)
+		}
+		profiles[profile.Name] = profile
+	}
 	certificates := child(document.Content[0], "certificates")
 	for index := range configuration.Certificates {
 		certificate := &configuration.Certificates[index]
 		defaults := configuration.Defaults
-		certificate.Email = precedence(certificate.Email, defaults.Email)
-		certificate.Server = precedence(certificate.Server, defaults.Server)
+		certificate.CA = precedence(certificate.CA, defaults.CAs[0].Name)
+		profile, exists := profiles[certificate.CA]
+		if !exists {
+			return nil, fmt.Errorf("certificate %d: unknown CA profile", index+1)
+		}
+		certificate.Email = profile.Email
+		certificate.Server = profile.Server
+		certificate.accountIdentity = AccountIdentity{name: profile.Name, server: profile.Server, email: profile.Email}
 		certificate.KeyType = strings.ToLower(precedence(certificate.KeyType, defaults.KeyType))
 		certificate.Cron = precedence(certificate.Cron, configuration.Scheduler.Cron)
 		certificate.DNS = precedence(certificate.DNS, defaults.DNS)

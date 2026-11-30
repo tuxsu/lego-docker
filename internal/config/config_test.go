@@ -12,7 +12,10 @@ import (
 
 const validConfig = `
 defaults:
-  email: admin@example.com
+  cas:
+    - name: primary
+      email: admin@example.com
+      server: https://acme-v02.api.letsencrypt.org/directory
   dns: cloudflare
   env: {CF_DNS_API_TOKEN: fixture-token}
 certificates:
@@ -48,7 +51,10 @@ func TestLoadEffectiveConfiguration(t *testing.T) {
 storage:
   path: /yaml
 defaults:
-  email: admin@example.com
+  cas:
+    - name: primary
+      email: admin@example.com
+      server: https://acme-v02.api.letsencrypt.org/directory
   dns: cloudflare
   env:
     CF_DNS_API_TOKEN: ${DNS_TOKEN}
@@ -92,13 +98,13 @@ func TestLoadRejectsInvalidConfigurationWithoutSecrets(t *testing.T) {
 		"unsafe name":            strings.Replace(validConfig, "name: primary", "name: ../escape", 1),
 		"missing email":          strings.Replace(validConfig, "email: admin@example.com", "email: ''", 1),
 		"missing provider":       strings.Replace(validConfig, "dns: cloudflare", "dns: ''", 1),
-		"invalid server":         strings.Replace(validConfig, "email: admin@example.com", "email: admin@example.com\n  server: http://remote.example/directory", 1),
-		"credentials in server":  strings.Replace(validConfig, "email: admin@example.com", "email: admin@example.com\n  server: https://user:fixture-token@example.com/directory", 1),
+		"invalid server":         strings.Replace(validConfig, "https://acme-v02.api.letsencrypt.org/directory", "http://remote.example/directory", 1),
+		"credentials in server":  strings.Replace(validConfig, "https://acme-v02.api.letsencrypt.org/directory", "https://user:fixture-token@example.com/directory", 1),
 		"invalid cron":           "scheduler: {cron: '@every 1h'}\n" + validConfig,
 		"seconds cron":           "scheduler: {cron: '0 0 0 * * *'}\n" + validConfig,
 		"timezone":               "timezone: Unknown/Secret\n" + validConfig,
-		"negative renewal":       strings.Replace(validConfig, "email: admin@example.com", "email: admin@example.com\n  renew_days: -1", 1),
-		"bad default overridden": strings.Replace(validConfig, "email: admin@example.com", "email: admin@example.com\n  key_type: invalid", 1) + "    key_type: ec256\n",
+		"negative renewal":       strings.Replace(validConfig, "dns: cloudflare", "dns: cloudflare\n  renew_days: -1", 1),
+		"bad default overridden": strings.Replace(validConfig, "dns: cloudflare", "dns: cloudflare\n  key_type: invalid", 1) + "    key_type: ec256\n",
 		"invalid domain":         strings.Replace(validConfig, "example.com]", "https://example.com]", 1),
 		"duplicate domain":       strings.Replace(validConfig, "[example.com]", "[example.com, example.com]", 1),
 		"missing environment":    strings.Replace(validConfig, "fixture-token", "${MISSING_CONFIG_TEST_CREDENTIAL}", 1),
@@ -113,7 +119,7 @@ func TestLoadRejectsInvalidConfigurationWithoutSecrets(t *testing.T) {
 		"invalid backoff":        "scheduler: {retry: {initial_interval: 2h, max_interval: 1h}}\n" + validConfig,
 		"invalid jitter":         "scheduler: {retry: {jitter: 2}}\n" + validConfig,
 		"unsafe remote docker":   "docker: {host: 'tcp://docker.example.com:2375'}\n" + validConfig,
-		"no certificates":        "defaults: {email: admin@example.com}\n",
+		"no certificates":        strings.Split(validConfig, "certificates:")[0],
 		"multiple documents":     validConfig + "\n---\ncertificates: []\n",
 		"duplicate yaml key":     validConfig + "certificates: []\n",
 		"null policy":            strings.Replace(validConfig, "email: admin@example.com", "email: null", 1),
@@ -232,7 +238,7 @@ func TestFileCredentialsAreBoundedAndInventoriedWithoutReplacingPaths(t *testing
 
 func TestExplicitZeroRenewalAndDifferentProviderDoNotInheritIncompatibleDefaults(t *testing.T) {
 	cleanEnvironment(t)
-	source := strings.Replace(validConfig, "email: admin@example.com", "email: admin@example.com\n  renew_days: 30", 1)
+	source := strings.Replace(validConfig, "dns: cloudflare", "dns: cloudflare\n  renew_days: 30", 1)
 	source += "    renew_days: 0\n    dns: route53\n    env: {AWS_ACCESS_KEY_ID: aws-fixture}\n"
 	loaded, err := config.Load(writeConfig(t, source), config.Overrides{})
 	if err != nil {

@@ -68,9 +68,9 @@ func (configuration *Config) validate() error {
 			return fmt.Errorf("certificate %d: invalid or duplicate name", index+1)
 		}
 		names[certificate.Name] = true
-		policy := Defaults{Email: certificate.Email, Server: certificate.Server, DNS: certificate.DNS, Env: certificate.Env, KeyType: certificate.KeyType, RenewDays: certificate.RenewDays}
-		if certificate.Email == "" || certificate.DNS == "" {
-			return fmt.Errorf("certificate %d: email and DNS provider are required", index+1)
+		policy := Defaults{DNS: certificate.DNS, Env: certificate.Env, KeyType: certificate.KeyType, RenewDays: certificate.RenewDays}
+		if certificate.DNS == "" {
+			return fmt.Errorf("certificate %d: DNS provider is required", index+1)
 		}
 		if err := validateDefaults(policy); err != nil {
 			return fmt.Errorf("certificate %d: %w", index+1, err)
@@ -94,18 +94,26 @@ func (configuration *Config) validate() error {
 	return validateTargets(configuration.Certificates)
 }
 
-func validateDefaults(defaults Defaults) error {
-	if defaults.Email != "" {
-		address, err := mail.ParseAddress(defaults.Email)
-		if err != nil || address.Address != defaults.Email {
-			return fmt.Errorf("email is invalid")
-		}
+func validateCA(profile CAProfile) error {
+	if profile.EAB.Enabled {
+		return fmt.Errorf("enabled EAB is unavailable until credential validation and issuance support are installed")
 	}
-	server, err := url.Parse(defaults.Server)
+	if profile.EAB.KID != "" || profile.EAB.HMAC != "" || profile.EAB.KIDFile != "" || profile.EAB.HMACFile != "" {
+		return fmt.Errorf("disabled EAB must not contain credential fields")
+	}
+	address, err := mail.ParseAddress(profile.Email)
+	if err != nil || address.Address != profile.Email {
+		return fmt.Errorf("email is required and must be valid")
+	}
+	server, err := url.Parse(profile.Server)
 	if err != nil || server.Hostname() == "" || server.User != nil || server.RawQuery != "" || server.Fragment != "" ||
 		(server.Scheme != "https" && (server.Scheme != "http" || !loopback(server.Hostname()))) {
 		return fmt.Errorf("server must be an HTTPS URL without credentials or a loopback HTTP URL")
 	}
+	return nil
+}
+
+func validateDefaults(defaults Defaults) error {
 	switch defaults.KeyType {
 	case "ec256", "ec384", "rsa2048", "rsa3072", "rsa4096", "rsa8192":
 	default:

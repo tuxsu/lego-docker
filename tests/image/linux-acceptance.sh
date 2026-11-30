@@ -197,8 +197,10 @@ scheduler:
   cron: "0 0 1 1 *"
   run_on_start: false
 defaults:
-  server: https://offline.invalid/directory
-  email: image@example.invalid
+  cas:
+    - name: offline
+      server: https://offline.invalid/directory
+      email: image@example.invalid
   dns: cloudflare
   key_type: EC256
   renew_days: 30

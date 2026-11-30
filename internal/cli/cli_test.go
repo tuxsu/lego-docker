@@ -5,9 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"lego-manager/internal/cli"
@@ -19,7 +22,8 @@ version: 1
 storage: {path: /yaml-data}
 logging: {format: json}
 defaults:
-  email: admin@example.com
+  cas:
+    - {name: primary, email: admin@example.com, server: 'https://ca.example/directory'}
   dns: cloudflare
 certificates:
   - name: example
@@ -149,6 +153,70 @@ func TestPermanentSchedulerFailurePreservesSafeClassification(test *testing.T) {
 			data, _ := os.ReadFile(path)
 			if string(data) != content || strings.Contains(stdout.String()+stderr.String(), "cli-secret-must-not-appear") {
 				test.Fatal("startup changed state or exposed credentials")
+			}
+		})
+	}
+}
+
+func TestValidateNamedCAsIsReadOnlyAndRejectsUnsafeConfigurations(t *testing.T) {
+	for _, name := range []string{"TZ", "LOG_LEVEL", "LOG_FORMAT", "DOCKER_HOST", "DOCKER_CERT_PATH", "DOCKER_TLS_VERIFY", "DATA_DIR"} {
+		t.Setenv(name, "")
+	}
+	t.Setenv("CLI_TEST_TOKEN", "cli-secret-must-not-appear")
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		requests.Add(1)
+		writer.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer server.Close()
+	directory := t.TempDir()
+	dataDirectory := filepath.Join(directory, "data")
+	if err := os.Mkdir(dataDirectory, 0700); err != nil {
+		t.Fatal(err)
+	}
+	statePath := filepath.Join(dataDirectory, "managed-state")
+	if err := os.WriteFile(statePath, []byte("preserve existing managed data"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	multiple := strings.Replace(source,
+		"- {name: primary, email: admin@example.com, server: 'https://ca.example/directory'}",
+		"- {name: primary, email: admin@example.com, server: '"+server.URL+"/first/directory'}\n"+
+			"    - {name: alternate, email: alternate@example.com, server: '"+server.URL+"/second/directory', eab: {enabled: false}}", 1)
+	multiple = strings.Replace(multiple, "domains: [example.com]", "domains: [example.com, '*.example.com']\n    ca: alternate", 1)
+	multiple += "  - name: implicit\n    domains: [other.example.com]\n"
+	multiple += "docker: {host: '" + strings.Replace(server.URL, "http://", "tcp://", 1) + "'}\n"
+	multiple += "lego: {binary: missing-lego-must-not-execute}\n"
+	cases := []struct {
+		name   string
+		source string
+		code   int
+	}{
+		{"valid", multiple, 0},
+		{"unknown CA", strings.Replace(multiple, "ca: alternate", "ca: absent", 1), 78},
+		{"enabled EAB", strings.Replace(multiple, "enabled: false", "enabled: true, kid: cli-secret-must-not-appear, hmac: cli-secret-must-not-appear", 1), 78},
+		{"legacy field", strings.Replace(multiple, "    ca: alternate", "    ca: alternate\n    email: cli-secret-must-not-appear", 1), 78},
+	}
+	for _, entry := range cases {
+		t.Run(entry.name, func(t *testing.T) {
+			filename := filepath.Join(directory, "config.yaml")
+			if err := os.WriteFile(filename, []byte(entry.source), 0600); err != nil {
+				t.Fatal(err)
+			}
+			var stdout, stderr bytes.Buffer
+			code := cli.Execute(context.Background(), []string{"validate", "--config", filename, "--data-dir", dataDirectory}, &stdout, &stderr)
+			if code != entry.code || strings.Contains(stdout.String()+stderr.String(), "cli-secret-must-not-appear") {
+				t.Fatalf("unexpected or unsafe validation result: code=%d stdout=%s stderr=%s", code, stdout.String(), stderr.String())
+			}
+			if entry.code == 0 && !strings.Contains(stdout.String(), `"certificates":2`) {
+				t.Fatal("validation did not report the complete certificate configuration")
+			}
+			data, err := os.ReadFile(statePath)
+			if err != nil || string(data) != "preserve existing managed data" {
+				t.Fatal("validation modified existing managed data")
+			}
+			files, err := os.ReadDir(dataDirectory)
+			if err != nil || len(files) != 1 || requests.Load() != 0 {
+				t.Fatal("validation wrote managed files or contacted CA/Docker")
 			}
 		})
 	}

@@ -42,8 +42,10 @@ docker:
   reconnect_interval: 5s
 
 defaults:
-  email: admin@example.com
-  server: https://acme-staging-v02.api.letsencrypt.org/directory
+  cas:
+    - name: letsencrypt-staging
+      server: https://acme-staging-v02.api.letsencrypt.org/directory
+      email: admin@example.com
   dns: cloudflare
   key_type: EC256
   renew_days: 0

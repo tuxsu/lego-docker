@@ -269,7 +269,7 @@ storage: {path: %q}
 lego: {binary: %q}
 logging: {format: json}
 docker: {enabled: false}
-defaults: {email: admin@example.com, dns: cloudflare, key_type: ec256}
+defaults: {cas: [{name: primary, email: admin@example.com, server: 'https://acme-v02.api.letsencrypt.org/directory'}], dns: cloudflare, key_type: ec256}
 certificates:
   - name: example
     domains: [example.com, '*.example.com']

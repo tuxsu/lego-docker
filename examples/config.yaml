@@ -18,8 +18,10 @@ docker:
   watch_events: true
   reconcile_interval: 5m
 defaults:
-  email: operator@example.com
-  server: https://acme-staging-v02.api.letsencrypt.org/directory
+  cas:
+    - name: letsencrypt-staging
+      server: https://acme-staging-v02.api.letsencrypt.org/directory
+      email: operator@example.com
   dns: cloudflare
   key_type: ec256
   renew_days: 0

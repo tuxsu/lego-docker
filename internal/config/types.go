@@ -78,25 +78,55 @@ type Logging struct {
 }
 
 type Defaults struct {
-	Email     string            `yaml:"email" json:"email"`
-	Server    string            `yaml:"server" json:"server"`
+	CAs       []CAProfile       `yaml:"cas" json:"cas"`
 	DNS       string            `yaml:"dns" json:"dns"`
 	Env       map[string]string `yaml:"env" json:"-"`
 	KeyType   string            `yaml:"key_type" json:"key_type"`
 	RenewDays int               `yaml:"renew_days" json:"renew_days"`
 }
 
+type CAProfile struct {
+	Name   string `yaml:"name" json:"name"`
+	Server string `yaml:"server" json:"server"`
+	Email  string `yaml:"email" json:"email"`
+	EAB    EAB    `yaml:"eab" json:"-"`
+}
+
+type AccountIdentity struct {
+	name   string
+	server string
+	email  string
+}
+
+func (identity AccountIdentity) Name() string   { return identity.name }
+func (identity AccountIdentity) Server() string { return identity.server }
+func (identity AccountIdentity) Email() string  { return identity.email }
+
+type EAB struct {
+	Enabled  bool   `yaml:"enabled" json:"-"`
+	KID      string `yaml:"kid" json:"-"`
+	HMAC     string `yaml:"hmac" json:"-"`
+	KIDFile  string `yaml:"kid_file" json:"-"`
+	HMACFile string `yaml:"hmac_file" json:"-"`
+}
+
 type Certificate struct {
-	Name      string            `yaml:"name" json:"name"`
-	Domains   []string          `yaml:"domains" json:"domains"`
-	Email     string            `yaml:"email" json:"email"`
-	Server    string            `yaml:"server" json:"server"`
-	DNS       string            `yaml:"dns" json:"dns"`
-	Env       map[string]string `yaml:"env" json:"-"`
-	KeyType   string            `yaml:"key_type" json:"key_type"`
-	RenewDays int               `yaml:"renew_days" json:"renew_days"`
-	Cron      string            `yaml:"cron" json:"cron"`
-	Deploy    []Target          `yaml:"deploy" json:"deploy"`
+	Name            string            `yaml:"name" json:"name"`
+	Domains         []string          `yaml:"domains" json:"domains"`
+	CA              string            `yaml:"ca" json:"ca"`
+	Email           string            `yaml:"-" json:"email"`
+	Server          string            `yaml:"-" json:"server"`
+	DNS             string            `yaml:"dns" json:"dns"`
+	Env             map[string]string `yaml:"env" json:"-"`
+	KeyType         string            `yaml:"key_type" json:"key_type"`
+	RenewDays       int               `yaml:"renew_days" json:"renew_days"`
+	Cron            string            `yaml:"cron" json:"cron"`
+	Deploy          []Target          `yaml:"deploy" json:"deploy"`
+	accountIdentity AccountIdentity
+}
+
+func (certificate Certificate) AccountIdentity() AccountIdentity {
+	return certificate.accountIdentity
 }
 
 type Target struct {

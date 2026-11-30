@@ -58,7 +58,7 @@ docker compose run --rm lego-manager status --name example-com --output json
 
 [完整配置](config.example.yaml)展示两张证书、不同 Cron/凭据、多目标、逐文件权限及自定义 argv；[最小容器配置](config.container.example.yaml)用于仅签发；[可组合的 Nginx/HAProxy 配置](examples/config.yaml)对应下面的业务示例。
 
-配置采用严格 version 1 YAML：拒绝未知字段、重复键/名称、别名/merge、空值、多文档、非法域名/路径/权限及非五段 Cron。配置上限 1 MiB。`defaults` 可设 email、server、dns、key_type、renew_days、env；证书级覆盖这些值及 cron，只有 DNS Provider 相同才继承全局凭据环境。域名集合是权威集合，删除的 SAN 不会被默默保留。
+配置采用严格 version 1 YAML：拒绝未知字段、重复键/名称、别名/merge、空值、多文档、非法域名/路径/权限及非五段 Cron。配置上限 1 MiB。`defaults.cas` 必须是非空有序列表，每项设置唯一安全的 name、完整 ACME Directory server 和必填 email；证书通过 `ca` 选择整项配置，省略时每次加载使用当前第一项。旧 defaults 或证书级 email/server 写法不再接受。`defaults` 仍可设 dns、key_type、renew_days、env，证书级覆盖这些值及 cron，只有 DNS Provider 相同才继承全局凭据环境；显式 `renew_days: 0` 保持有效。域名集合是权威集合，删除的 SAN 不会被默默保留。EAB 结构已预留，启用时暂时明确拒绝，待凭据校验与签发支持一并交付。
 
 | 设置 | 从高到低的选择顺序 |
 | --- | --- |

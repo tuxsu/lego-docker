@@ -22,10 +22,29 @@ The version 1 YAML schema is illustrated by the root `config.example.yaml`.
 `scheduler.concurrency` and `scheduler.retry` control scheduling; retry `enabled`
 and `jitter` are booleans. Defaults and certificates use a string `dns` provider
 and a separate `env` map. Credentials inherit only when the provider stays the
-same. Certificate overrides resolve `email`, `server`, `dns`, `key_type`,
-`renew_days`, and `cron`; explicit `renew_days: 0` remains zero. Key types and
+same. `defaults.cas` is a required, nonempty ordered list of CA profiles with
+unique safe `name`, HTTPS Directory `server` (or loopback HTTP), and required
+`email`. Certificate `ca` selects one whole profile; omission selects the current
+first profile on every load. Reordering affects only implicit selections. Legacy
+default or certificate `email`/`server` fields and certificate EAB overrides are
+rejected. Certificate overrides resolve `dns`, `key_type`, `renew_days`, and
+`cron`; explicit `renew_days: 0` remains zero. Key types and
 domains are normalized to lowercase. Each returned certificate has an
 independent environment map and contains its effective policy.
+
+`Certificate.AccountIdentity()` returns an immutable comparable value with
+`Name()`, `Server()`, and `Email()` accessors. The complete Directory URL is
+preserved, including its path. Identity resolution belongs to `config.Load`;
+callers retain the returned configuration for the task lifetime and treat it as
+a snapshot. The derived certificate `Email` and `Server` remain available to
+existing callers but are not YAML inputs. DNS credentials, certificate key type,
+renewal settings, EAB values and credential paths are not identity factors.
+
+CA profiles accept `eab.enabled`, `kid`, `hmac`, `kid_file`, and `hmac_file`.
+Enabled EAB currently fails closed until ticket 03 installs local credential
+validation and issuance support. Disabled EAB rejects residual credential
+fields. Every profile is validated, including profiles no certificate selects.
+EAB fields are excluded from JSON.
 
 `${NAME}` environment references are expanded in YAML string values after parsing, so
 credential values cannot introduce YAML fields. Missing references are errors.

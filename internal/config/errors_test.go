@@ -26,7 +26,7 @@ func TestMissingCredentialFileHasSafeErrorAndOriginalCause(t *testing.T) {
 	directory := t.TempDir()
 	filename := filepath.Join(directory, "config.yaml")
 	secretPath := filepath.Join(directory, "credential-not-for-output")
-	source := "version: 1\ndefaults: {email: admin@example.test, dns: cloudflare}\ncertificates:\n" +
+	source := "version: 1\ndefaults: {cas: [{name: primary, email: admin@example.test, server: 'https://ca.example/directory'}], dns: cloudflare}\ncertificates:\n" +
 		"  - name: example\n    domains: [example.test]\n    env: {CF_DNS_API_TOKEN_FILE: " + secretPath + "}\n"
 	if err := os.WriteFile(filename, []byte(source), 0600); err != nil {
 		t.Fatal(err)

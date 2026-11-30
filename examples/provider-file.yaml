@@ -8,8 +8,10 @@ scheduler:
 docker:
   enabled: false
 defaults:
-  email: operator@example.com
-  server: https://acme-staging-v02.api.letsencrypt.org/directory
+  cas:
+    - name: letsencrypt-staging
+      server: https://acme-staging-v02.api.letsencrypt.org/directory
+      email: operator@example.com
   dns: cloudflare
 certificates:
   - name: example-com
