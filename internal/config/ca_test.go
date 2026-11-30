@@ -102,7 +102,7 @@ func TestAccountIdentityIsAnImmutableConfigurationSnapshot(t *testing.T) {
 func TestNamedCAConfigurationRejectsInvalidProfilesAndRemovedForms(t *testing.T) {
 	cleanEnvironment(t)
 	cases := map[string]string{
-		"missing list":             strings.Replace(namedCAConfig, "  cas:", "  removed_cas:", 1),
+		"missing list":             "defaults: {dns: cloudflare}\ncertificates: [{name: primary, domains: [example.com]}]",
 		"empty list":               "defaults: {cas: [], dns: cloudflare}\ncertificates: [{name: primary, domains: [example.com]}]",
 		"duplicate name":           strings.Replace(namedCAConfig, "name: first,", "name: second,", 1),
 		"unsafe name":              strings.Replace(namedCAConfig, "name: first,", "name: ../escape,", 1),

@@ -6,6 +6,8 @@
 
 ## Decisions-so-far
 
+- [01 具名 CA 选择与只读配置校验](issues/01-named-ca-validation.md#answer) 已完成：`config.Load` 统一选择／继承，`Certificate.AccountIdentity()` 提供不可变完整身份；公开 validate 无 CA／Docker 请求及受管写入，启用 EAB 在 03 交付前明确拒绝。普通／race 全量测试、定向配置／CLI 校验及 vet 通过，提交与环境证据见该票 Answer。
+
 - 每项受管证书选择一个 CA；例如 example.com 与 *.example.com 作为同一项需求时，全部 SAN 使用同一个指定 CA。
 - 在 defaults 中集中定义多个 CA，证书显式选择具名 CA；未指定时使用配置中第一个 CA，不增加自动域名匹配规则。
 - 不保留旧版 defaults.server 或证书级 server 的配置兼容要求；项目仍处于开发阶段，尚未生产使用。
