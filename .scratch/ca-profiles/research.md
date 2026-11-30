@@ -1,0 +1,35 @@
+# 多 CA 需求：Lego 官方事实
+
+核实日期：2026-11-30。仅阅读固定 Lego v5.8.2 的官方源码，没有调用 CA、注册账户或运行签发测试。Context7 只提供相邻 v5.8.1 索引，因此不将其当作 v5.8.2 的行为证明。
+
+## 已核实
+
+- CLI 参数为 --server、--email、--eab、--eab.kid、--eab.hmac；不是裸 --kid 或 --hmac。
+- --server 对应 ACME Directory URL。Lego 从 Directory 发现 newAccount 地址并向其注册；本次检查的 CLI 参数没有独立的账户注册地址设置。
+- Email 用于账户联系。普通与 EAB 注册都会在邮箱非空时写入 mailto 联系信息；不能据此断言所有 CA 都允许无邮箱注册。
+- 显式启用 EAB 注册需要同时提供 KID 和 HMAC。帮助文本要求 HMAC 使用不带 padding 的 base64url；解码实现也接受带 padding 的 base64url。
+- EAB 用于账户注册绑定。已有 Registration 的账户跳过注册，不是在每次签发时重新提交 EAB；缺少 Registration 但已有账户密钥时可能走账户恢复路径。
+- 官方注册分支还包含 ZeroSSL 的自动 EAB 特例。访谈 Q10 已选择由用户提供 EAB KID/HMAC，不增加 Manager 自动领取 EAB 的服务；不能将官方特例误写为本增量新增的通用获取能力。
+- 域名、DNS challenge、密钥类型、续期阈值有独立 CLI 参数。CLI 的参数组织不直接规定 Manager YAML 中的字段归属；最终配置归属已在访谈 Q8 中确认，见 map.md。
+- 同一 --path 下可以按不同 --cert.name 管理多张证书，同时选择同一个已注册账户；按证书分开的 --path 也会隔离账户文件。
+- 官方原生账户目录以服务 URL 的 host（含端口）及有效账户 ID 划分，不含 Directory URL 的路径；Manager 不得据此假定同一 host 下的不同 Directory 属于同一账户空间。
+- 显式账户标识参数为 --account-id，不是 --account.id。账户标识选择次序为显式 ID、邮箱、内置默认值；没有显式 ID 时，改变邮箱会改变本地账户目录。已有账户使用稳定显式 ID 时，仅更换 --email 不等于更新该账户的联系人。
+- 改变传入 EAB 设置不会使已经注册的账户在普通签发时重新绑定。
+
+## 官方来源
+
+- 参数名称：https://github.com/go-acme/lego/blob/v5.8.2/cmd/internal/flags/names.go
+- 参数定义：https://github.com/go-acme/lego/blob/v5.8.2/cmd/internal/flags/flags.go
+- Directory 读取：https://github.com/go-acme/lego/blob/v5.8.2/acme/api/api.go
+- newAccount 请求及 HMAC 解码：https://github.com/go-acme/lego/blob/v5.8.2/acme/api/account.go
+- CLI 注册与恢复分支：https://github.com/go-acme/lego/blob/v5.8.2/cmd/cmd_accounts_register.go
+- 注册联系信息及 ZeroSSL 特例：https://github.com/go-acme/lego/blob/v5.8.2/registration/registar.go
+- 原生存储根：https://github.com/go-acme/lego/blob/v5.8.2/cmd/internal/storage/storage.go
+- 原生账户身份：https://github.com/go-acme/lego/blob/v5.8.2/cmd/internal/storage/account.go
+- 原生账户目录：https://github.com/go-acme/lego/blob/v5.8.2/cmd/internal/storage/storage_accounts.go
+- run 账户与证书选择：https://github.com/go-acme/lego/blob/v5.8.2/cmd/cmd_run.go
+- 原生证书读取：https://github.com/go-acme/lego/blob/v5.8.2/cmd/internal/storage/storage_certificates_reader.go
+
+## 边界
+
+以上为源码事实，不是新增实现或真实 CA 集成验证。各 CA 的当前账户政策、EAB 签发和复用限制不能由通用 CLI 参数推断；确定需要支持的 CA 后，应另查对应机构官方资料。

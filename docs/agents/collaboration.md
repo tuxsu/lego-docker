@@ -60,6 +60,8 @@ Keep Standards and Spec reviews separate, using fresh reviewers in parallel agai
 - Standards: read [Coding Standards](../../CODING_STANDARDS.md), assess documented repository rules, label design heuristics separately and cite the source of each requirement.
 - Spec: assess the originating specification; cite the requirement and the implementation or missing behavior.
 
+The Standards review explicitly assesses codebase-design maintainability using the Module design criteria in Coding Standards. Record concrete module/interface findings and their caller impact, or state that no material maintainability issue was found. Keep this assessment attributable to Standards; Spec completeness remains a separate result.
+
 Preserve both reports with their baseline and reviewed commit, then record fixes and validation. A clean Standards review cannot substitute for a Spec review. Use the invoked implementation skill's worker and merger workflow when it applies.
 
 ## Verification recorded for this tool
