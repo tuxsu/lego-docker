@@ -36,7 +36,7 @@ Blocked by: 03
 - 同 Server 的 Key Type 变化使用隔离的原生目录；新目录存在不完整材料时拒绝覆盖。Server 变化通过 issue 在隔离目录申请，renew 明确拒绝。失败不替换旧有效标准输出。
 - 原生 JSON 缺失时，仅从经过验证的实际材料重建 id/domains/keyType，不编造 ACME URL。已知官方 JSON 原样保留；损坏、未知字段、名称/域名/Key Type 不一致均拒绝。缺失或损坏原生 PEM 不用已发布快照冒充可续期状态。
 - 签发进程非零退出但保存了新的有效材料时恢复并导出；只有原来未变材料时仍报告失败。导出失败直接返回，不再次访问 ACME。部署由 05 接入，当前不伪造部署成功。
-- 新增 `(*manager.Manager).Status(ctx context.Context, name string) ([]manager.CertificateStatus, error)` 与 `status --name --format text|json`，展示实际证书元数据、配置匹配和明确的 unknown/not_configured 部署/调度摘要。状态读取不调用 ACME 或 Docker，JSON 的 stdout 不混入日志。
+- 新增 `(*manager.Manager).Status(ctx context.Context, name string) ([]manager.CertificateStatus, error)` 与 `status --name --output text|json`，展示实际证书元数据、配置匹配和明确的 unknown/not_configured 部署/调度摘要。状态读取不调用 ACME 或 Docker，JSON 的 stdout 不混入日志。
 - 新增只返回元数据的 `certificate.InspectNative`、`(*certificate.Store).Inspect`，以及 `lego.Renew`、`lego.PrepareRenewal`；现有 New/Issue/Snapshot/Run/NativePath 接口保持兼容。过期或不匹配材料可以检查，不能因此变成可部署 Snapshot。
 - Recover/Inspect/Publish 独立检查 schema_version；即使未来状态含不兼容字段类型，也在写入前拒绝，保留原字节。接口和恢复边界详见 `docs/issuance.md`。
 

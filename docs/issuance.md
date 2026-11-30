@@ -139,13 +139,14 @@ copy. A nonzero Lego exit is recoverable when different, matching, valid materia
 was saved; a failure with unchanged old material remains an error. An export
 failure does not itself trigger another ACME operation.
 
-`status [--name NAME] [--format text|json]` inspects actual material, including
+`status [--name NAME] [--output text|json]` inspects actual material, including
 expired certificates and valid saved material from an older configuration.
 It reports actual SANs, Server, key type, leaf validity and content fingerprint,
 plus whether the material matches the current configuration. Inspection cannot
 produce a deployable Snapshot; expiry and policy checks still apply to Snapshot
 and publication. Status takes the existing certificate lock and does not invoke
-Lego or initialize a Docker client. JSON is an array with diagnostics on stderr.
+Lego or initialize a Docker client. Output defaults to `text`; other choices
+besides `text` and `json` fail with a nonzero result. JSON is an array with diagnostics on stderr.
 Missing material has state `missing` without pretending to be valid. Invalid or
 unsupported state is reported with a nonzero result.
 
