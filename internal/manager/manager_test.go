@@ -204,6 +204,11 @@ func legoFixture() int {
 				defer writers.Done()
 				for line := 0; line < 100; line++ {
 					fmt.Fprintln(output, strings.Repeat("x", 8192))
+					if ready := os.Getenv("FIXTURE_FLOOD_READY"); ready != "" && output == os.Stdout && line == 0 {
+						if err := os.WriteFile(ready, []byte("ready"), 0600); err != nil {
+							os.Exit(38)
+						}
+					}
 				}
 			}()
 		}
@@ -597,6 +602,8 @@ func TestHookRejectsForeignIdentityAndPathsWithoutRawErrors(test *testing.T) {
 func TestIssueDrainsBothStreamsWithBoundedLogging(test *testing.T) {
 	filename, _, _ := fixtureConfig(test)
 	test.Setenv("FIXTURE_MODE", "flood")
+	ready := filepath.Join(test.TempDir(), "flood-ready")
+	test.Setenv("FIXTURE_FLOOD_READY", ready)
 	var stdout, stderr bytes.Buffer
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -605,6 +612,9 @@ func TestIssueDrainsBothStreamsWithBoundedLogging(test *testing.T) {
 	}
 	if stdout.Len()+stderr.Len() > 180<<10 || !strings.Contains(stdout.String(), `"truncated":true`) {
 		test.Fatalf("stream output was not bounded: %d bytes", stdout.Len()+stderr.Len())
+	}
+	if data, err := os.ReadFile(ready); err != nil || string(data) != "ready" {
+		test.Fatalf("fixture did not acknowledge its first flood write: %q %v", data, err)
 	}
 }
 

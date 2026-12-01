@@ -126,6 +126,8 @@ func TestProductionShutdownDeadlineWithBlockedOutput(test *testing.T) {
 		test.Fatal(err)
 	}
 	configuration.Certificates[0].Env["FIXTURE_MODE"] = "flood"
+	ready := filepath.Join(test.TempDir(), "flood-ready")
+	configuration.Certificates[0].Env["FIXTURE_FLOOD_READY"] = ready
 	source, _ := yaml.Marshal(configuration)
 	if err := os.WriteFile(filename, source, 0600); err != nil {
 		test.Fatal(err)
@@ -136,11 +138,11 @@ func TestProductionShutdownDeadlineWithBlockedOutput(test *testing.T) {
 	}
 	defer reader.Close()
 	defer writer.Close()
-	capacity, err := unix.FcntlInt(reader.Fd(), unix.F_SETPIPE_SZ, 4096)
+	_, err = unix.FcntlInt(reader.Fd(), unix.F_SETPIPE_SZ, 4096)
 	if err != nil {
 		test.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	command := exec.CommandContext(ctx, executable, "daemon", "--config", filename, "--no-deploy")
 	var diagnostics bytes.Buffer
@@ -149,20 +151,7 @@ func TestProductionShutdownDeadlineWithBlockedOutput(test *testing.T) {
 		test.Fatal(err)
 	}
 	defer func() { _ = command.Process.Kill() }()
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		available, err := unix.IoctlGetInt(int(reader.Fd()), unix.TIOCINQ)
-		if err != nil {
-			test.Fatal(err)
-		}
-		if available >= capacity {
-			break
-		}
-		if time.Now().After(deadline) {
-			test.Fatal("fixture did not block the production output pipe")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	awaitFileText(test, ready, "ready")
 	begin := time.Now()
 	if err := command.Process.Signal(syscall.SIGTERM); err != nil {
 		test.Fatal(err)

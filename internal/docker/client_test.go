@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -69,6 +70,13 @@ func TestNewValidatesConnection(t *testing.T) {
 		}
 	}
 	for _, host := range []string{"tcp://localhost:2375", "tcp://127.0.0.1:2375", "tcp://[::1]:2375", "unix:///var/run/docker.sock", "npipe:////./pipe/docker_engine"} {
+		if strings.HasPrefix(host, "npipe:") && runtime.GOOS != "windows" {
+			if adapter, err := New(host, time.Second, time.Second, nil); err == nil {
+				_ = adapter.Close()
+				t.Errorf("accepted Windows named pipe on %s", runtime.GOOS)
+			}
+			continue
+		}
 		adapter, err := New(host, time.Second, time.Second, nil)
 		if err != nil {
 			t.Errorf("%s: %v", host, err)
