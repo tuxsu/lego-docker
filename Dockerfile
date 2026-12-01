@@ -7,12 +7,12 @@ COPY cmd/ cmd/
 COPY internal/ internal/
 ARG TARGETARCH
 ARG TARGETVARIANT
-ARG VERSION=dev
+ARG VERSION=v1.0.0
 ARG COMMIT=unknown
 ARG BUILD_DATE=unknown
 RUN case "$TARGETARCH/$TARGETVARIANT" in amd64/|arm64/|arm64/v8) ;; arm/v7) export GOARM=7 ;; *) exit 1 ;; esac \
     && GOOS=linux GOARCH="$TARGETARCH" go build -trimpath -buildvcs=false \
-    -ldflags="-s -w -X lego-manager/internal/version.Version=$VERSION -X lego-manager/internal/version.Commit=$COMMIT -X lego-manager/internal/version.BuildDate=$BUILD_DATE -X lego-manager/internal/version.LegoVersion=5.8.2" \
+    -ldflags="-s -w -X github.com/tuxsu/lego-docker/internal/version.Version=$VERSION -X github.com/tuxsu/lego-docker/internal/version.Commit=$COMMIT -X github.com/tuxsu/lego-docker/internal/version.BuildDate=$BUILD_DATE -X github.com/tuxsu/lego-docker/internal/version.LegoVersion=5.8.2" \
     -o /out/lego-manager ./cmd/manager
 
 FROM --platform=$BUILDPLATFORM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS s6-build
@@ -31,10 +31,11 @@ COPY build/ /build/
 RUN sh /build/fetch-runtime-apks.sh
 
 FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS runtime
-ARG VERSION=dev
+ARG VERSION=v1.0.0
 ARG COMMIT=unknown
 ARG BUILD_DATE=unknown
-LABEL org.opencontainers.image.title="lego-manager" \
+LABEL org.opencontainers.image.title="lego-docker" \
+    org.opencontainers.image.source="https://github.com/tuxsu/lego-docker" \
     org.opencontainers.image.version="$VERSION" \
     org.opencontainers.image.revision="$COMMIT" \
     org.opencontainers.image.created="$BUILD_DATE"

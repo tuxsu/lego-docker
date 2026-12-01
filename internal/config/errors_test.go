@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"lego-manager/internal/config"
+	"github.com/tuxsu/lego-docker/internal/config"
 )
 
 func TestMissingConfigurationHasSafeErrorAndOriginalCause(t *testing.T) {

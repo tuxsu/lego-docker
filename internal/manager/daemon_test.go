@@ -23,9 +23,9 @@ import (
 	"go.uber.org/zap/zaptest/observer"
 	"go.yaml.in/yaml/v3"
 
-	"lego-manager/internal/cli"
-	"lego-manager/internal/config"
-	"lego-manager/internal/manager"
+	"github.com/tuxsu/lego-docker/internal/cli"
+	"github.com/tuxsu/lego-docker/internal/config"
+	"github.com/tuxsu/lego-docker/internal/manager"
 )
 
 type clockWait struct {

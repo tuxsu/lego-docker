@@ -21,8 +21,8 @@ import (
 	"strings"
 	"time"
 
-	"lego-manager/internal/config"
-	"lego-manager/internal/storage"
+	"github.com/tuxsu/lego-docker/internal/config"
+	"github.com/tuxsu/lego-docker/internal/storage"
 )
 
 var ErrPolicy = errors.New("certificate does not satisfy current policy")

@@ -7,7 +7,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"lego-manager/internal/docker"
+	"github.com/tuxsu/lego-docker/internal/docker"
 )
 
 func (manager *Manager) startDeploymentReconcile(ctx context.Context, name string) func() {

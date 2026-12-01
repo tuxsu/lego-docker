@@ -18,10 +18,10 @@ import (
 
 	"go.uber.org/zap"
 
-	"lego-manager/internal/certificate"
-	"lego-manager/internal/config"
-	"lego-manager/internal/logging"
-	"lego-manager/internal/storage"
+	"github.com/tuxsu/lego-docker/internal/certificate"
+	"github.com/tuxsu/lego-docker/internal/config"
+	"github.com/tuxsu/lego-docker/internal/logging"
+	"github.com/tuxsu/lego-docker/internal/storage"
 )
 
 func NativePath(dataDirectory string, policy config.Certificate) string {

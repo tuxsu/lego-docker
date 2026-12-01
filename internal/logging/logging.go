@@ -11,8 +11,8 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 
-	"lego-manager/internal/config"
-	"lego-manager/internal/version"
+	"github.com/tuxsu/lego-docker/internal/config"
+	"github.com/tuxsu/lego-docker/internal/version"
 )
 
 func New(options config.Logging, output, errorOutput io.Writer, secrets []string) (*zap.Logger, zap.AtomicLevel, error) {

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"lego-manager/internal/cli"
+	"github.com/tuxsu/lego-docker/internal/cli"
 )
 
 type stalledOutput struct {

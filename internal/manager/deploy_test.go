@@ -23,12 +23,12 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"lego-manager/internal/cli"
-	"lego-manager/internal/config"
-	"lego-manager/internal/deploy"
-	"lego-manager/internal/logging"
-	"lego-manager/internal/manager"
-	"lego-manager/internal/storage"
+	"github.com/tuxsu/lego-docker/internal/cli"
+	"github.com/tuxsu/lego-docker/internal/config"
+	"github.com/tuxsu/lego-docker/internal/deploy"
+	"github.com/tuxsu/lego-docker/internal/logging"
+	"github.com/tuxsu/lego-docker/internal/manager"
+	"github.com/tuxsu/lego-docker/internal/storage"
 )
 
 type deploymentHTTP struct {

@@ -11,8 +11,8 @@ import (
 
 	"github.com/gofrs/flock"
 
-	"lego-manager/internal/certificate"
-	"lego-manager/internal/storage"
+	"github.com/tuxsu/lego-docker/internal/certificate"
+	"github.com/tuxsu/lego-docker/internal/storage"
 )
 
 type policyOwnershipKey struct{}

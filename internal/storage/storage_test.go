@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"lego-manager/internal/storage"
+	"github.com/tuxsu/lego-docker/internal/storage"
 )
 
 func TestAtomicJSONPreservesPreviousOnEncodingFailure(t *testing.T) {

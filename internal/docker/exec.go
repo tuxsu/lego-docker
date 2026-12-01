@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/moby/moby/client"
+	"github.com/tuxsu/lego-docker/internal/logging"
 	"go.uber.org/zap"
-	"lego-manager/internal/logging"
 )
 
 func (c *Client) Exec(ctx context.Context, id, user string, commands [][]string) error {

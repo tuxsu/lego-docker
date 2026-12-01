@@ -1,4 +1,6 @@
-# Lego Manager
+# lego-docker
+
+项目地址：[github.com/tuxsu/lego-docker](https://github.com/tuxsu/lego-docker)。
 
 Lego Manager 用官方 Lego CLI 管理多张证书，通过 Docker SDK 按 Label 分发已有证书并执行重载命令。支持 Linux amd64、arm64、arm/v7；镜像用 s6-overlay 监督，续期调度在 Go 进程内完成，不使用 crond。
 

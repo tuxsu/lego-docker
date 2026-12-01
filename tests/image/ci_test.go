@@ -92,7 +92,7 @@ func TestReleaseRequiresValidatedManualTagAndKeepsCredentialsOutOfBuilds(t *test
 	if len(publish.Permissions) != 2 || publish.Permissions["contents"] != "read" || publish.Permissions["packages"] != "write" {
 		t.Fatal("only the publishing job needs packages: write")
 	}
-	var foundBuild bool
+	var foundBuild, foundTags bool
 	for name, job := range workflow.Jobs {
 		if name != "publish" && job.Permissions["packages"] == "write" {
 			t.Fatal("validation must not receive package write access")
@@ -100,6 +100,13 @@ func TestReleaseRequiresValidatedManualTagAndKeepsCredentialsOutOfBuilds(t *test
 		for _, step := range job.Steps {
 			if step.Uses != "" && !regexp.MustCompile(`@[a-f0-9]{40}$`).MatchString(step.Uses) {
 				t.Errorf("action must be pinned to a complete commit: %s", step.Uses)
+			}
+			if strings.Contains(step.Uses, "docker/metadata-action@") {
+				foundTags = true
+				if step.With["flavor"] != "latest=true" ||
+					strings.Join(strings.Fields(step.With["tags"]), "\n") != "type=semver,pattern={{version}}\ntype=ref,event=tag" {
+					t.Fatal("release must publish latest and version tags without SHA tags")
+				}
 			}
 			if !strings.Contains(step.Uses, "docker/build-push-action@") {
 				continue
@@ -121,6 +128,9 @@ func TestReleaseRequiresValidatedManualTagAndKeepsCredentialsOutOfBuilds(t *test
 	}
 	if !foundBuild {
 		t.Fatal("missing publication step")
+	}
+	if !foundTags {
+		t.Fatal("missing release tag metadata step")
 	}
 }
 

@@ -1,4 +1,4 @@
-module lego-manager
+module github.com/tuxsu/lego-docker
 
 go 1.26.0
 

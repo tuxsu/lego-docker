@@ -15,10 +15,10 @@ import (
 
 	"go.uber.org/zap"
 
-	"lego-manager/internal/cli"
-	"lego-manager/internal/config"
-	"lego-manager/internal/logging"
-	"lego-manager/internal/manager"
+	"github.com/tuxsu/lego-docker/internal/cli"
+	"github.com/tuxsu/lego-docker/internal/config"
+	"github.com/tuxsu/lego-docker/internal/logging"
+	"github.com/tuxsu/lego-docker/internal/manager"
 )
 
 func eabFixture(options map[string][]string) int {

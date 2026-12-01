@@ -3,7 +3,7 @@ package cli
 import (
 	"github.com/spf13/cobra"
 
-	"lego-manager/internal/manager"
+	"github.com/tuxsu/lego-docker/internal/manager"
 )
 
 func onceCommand() *cobra.Command {

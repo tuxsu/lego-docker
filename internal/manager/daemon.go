@@ -9,8 +9,8 @@ import (
 
 	"go.uber.org/zap"
 
-	"lego-manager/internal/config"
-	"lego-manager/internal/logging"
+	"github.com/tuxsu/lego-docker/internal/config"
+	"github.com/tuxsu/lego-docker/internal/logging"
 )
 
 func (manager *Manager) Daemon(ctx context.Context, name string, clock Clock) (result error) {

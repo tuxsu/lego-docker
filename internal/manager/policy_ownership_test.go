@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"lego-manager/internal/config"
-	"lego-manager/internal/manager"
+	"github.com/tuxsu/lego-docker/internal/config"
+	"github.com/tuxsu/lego-docker/internal/manager"
 )
 
 func runPolicyCLI(test *testing.T, filename string, arguments ...string) (int, string) {

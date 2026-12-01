@@ -9,7 +9,7 @@ import (
 
 	"go.uber.org/zap"
 
-	"lego-manager/internal/logging"
+	"github.com/tuxsu/lego-docker/internal/logging"
 )
 
 func TestEABKeysAreRedactedWithoutConfiguredSecretValues(t *testing.T) {

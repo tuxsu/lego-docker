@@ -10,10 +10,10 @@ import (
 	"github.com/spf13/cobra"
 	"go.uber.org/zap"
 
-	"lego-manager/internal/config"
-	"lego-manager/internal/logging"
-	"lego-manager/internal/manager"
-	"lego-manager/internal/version"
+	"github.com/tuxsu/lego-docker/internal/config"
+	"github.com/tuxsu/lego-docker/internal/logging"
+	"github.com/tuxsu/lego-docker/internal/manager"
+	"github.com/tuxsu/lego-docker/internal/version"
 )
 
 func NewCommand() *cobra.Command {

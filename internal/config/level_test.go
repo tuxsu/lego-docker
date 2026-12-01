@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"lego-manager/internal/config"
+	"github.com/tuxsu/lego-docker/internal/config"
 )
 
 func TestReloadReadsOnlyLevelWithStartupPrecedence(t *testing.T) {

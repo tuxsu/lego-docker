@@ -6,7 +6,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"lego-manager/internal/cli"
+	"github.com/tuxsu/lego-docker/internal/cli"
 )
 
 func main() {

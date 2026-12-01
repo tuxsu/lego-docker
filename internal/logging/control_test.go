@@ -11,7 +11,7 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 
-	"lego-manager/internal/logging"
+	"github.com/tuxsu/lego-docker/internal/logging"
 )
 
 func TestLevelControlChangesDescendantsRejectsInvalidAndStops(t *testing.T) {

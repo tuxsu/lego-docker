@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := build
 
-VERSION ?= dev
+VERSION ?= v1.0.0
 COMMIT ?= $(shell git rev-parse HEAD)
 BUILD_DATE ?= $(shell git show -s --format=%cI HEAD)
 IMAGE ?= lego-manager:local
@@ -8,7 +8,7 @@ PLATFORMS ?= linux/amd64,linux/arm64,linux/arm/v7
 OUTPUT ?= dist/lego-manager
 TEST_TIMEOUT ?= 600s
 ACTIONLINT ?= go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.11
-LDFLAGS = -s -w -X lego-manager/internal/version.Version=$(VERSION) -X lego-manager/internal/version.Commit=$(COMMIT) -X lego-manager/internal/version.BuildDate=$(BUILD_DATE) -X lego-manager/internal/version.LegoVersion=5.8.2
+LDFLAGS = -s -w -X github.com/tuxsu/lego-docker/internal/version.Version=$(VERSION) -X github.com/tuxsu/lego-docker/internal/version.Commit=$(COMMIT) -X github.com/tuxsu/lego-docker/internal/version.BuildDate=$(BUILD_DATE) -X github.com/tuxsu/lego-docker/internal/version.LegoVersion=5.8.2
 
 .PHONY: check format-check vet test race build cross-build workflow-check image image-multi image-acceptance image-acceptance-multi
 check: format-check vet test race build cross-build

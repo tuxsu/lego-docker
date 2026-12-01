@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"lego-manager/internal/storage"
+	"github.com/tuxsu/lego-docker/internal/storage"
 )
 
 func (manager *Manager) lockCertificate(ctx context.Context, name string) (context.Context, func() error, error) {

@@ -22,13 +22,13 @@ import (
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
 
-	"lego-manager/internal/certificate"
-	"lego-manager/internal/cli"
-	"lego-manager/internal/config"
-	"lego-manager/internal/lego"
-	"lego-manager/internal/logging"
-	"lego-manager/internal/manager"
-	"lego-manager/internal/storage"
+	"github.com/tuxsu/lego-docker/internal/certificate"
+	"github.com/tuxsu/lego-docker/internal/cli"
+	"github.com/tuxsu/lego-docker/internal/config"
+	"github.com/tuxsu/lego-docker/internal/lego"
+	"github.com/tuxsu/lego-docker/internal/logging"
+	"github.com/tuxsu/lego-docker/internal/manager"
+	"github.com/tuxsu/lego-docker/internal/storage"
 )
 
 func changedCA(test *testing.T, configuration *config.Config, change string) *config.Config {

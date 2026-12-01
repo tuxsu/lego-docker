@@ -10,7 +10,7 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 
-	"lego-manager/internal/config"
+	"github.com/tuxsu/lego-docker/internal/config"
 )
 
 const redacted = "[REDACTED]"

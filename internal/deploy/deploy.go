@@ -16,10 +16,10 @@ import (
 
 	"go.uber.org/zap"
 
-	"lego-manager/internal/certificate"
-	"lego-manager/internal/config"
-	"lego-manager/internal/docker"
-	"lego-manager/internal/storage"
+	"github.com/tuxsu/lego-docker/internal/certificate"
+	"github.com/tuxsu/lego-docker/internal/config"
+	"github.com/tuxsu/lego-docker/internal/docker"
+	"github.com/tuxsu/lego-docker/internal/storage"
 )
 
 type Record struct {

@@ -7,8 +7,8 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 
-	"lego-manager/internal/config"
-	"lego-manager/internal/manager"
+	"github.com/tuxsu/lego-docker/internal/config"
+	"github.com/tuxsu/lego-docker/internal/manager"
 )
 
 func TestManagerTaskLogsCarryCertificateOperationAndUniqueIDs(test *testing.T) {

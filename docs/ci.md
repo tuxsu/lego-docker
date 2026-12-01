@@ -68,7 +68,8 @@ DNS 凭据，也不调用 ACME。当前没有配置自动 Staging/Pebble 或真�
    `ghcr.io/${github.repository}` 并转小写，可用可信仓库变量 `GHCR_IMAGE`
    指定完整 GHCR 路径，不含 tag/digest。不需要个人 Token。
 3. 选择已经审查的稳定版本 tag，例如 `v1.2.3`。当前只支持三段稳定版本，
-   不支持预发布/构建后缀；不会生成 `latest`。
+   不支持预发布/构建后缀。创建 tag 前，将 `internal/version/version.go`、
+   Dockerfile 两个阶段和 Makefile 的默认版本同步为该 tag（当前为 `v1.0.0`）。
 4. 在发布界面或工具中，显式选择该 tag 的 ref 手工执行 Release。
    选择分支时发布 job 会跳过。发布重新调用同一提交中的 CI；
    Go、race、三平台构建和离线运行全部成功后，才进入 `release` 环境门禁。
@@ -76,7 +77,9 @@ DNS 凭据，也不调用 ACME。当前没有配置自动 Staging/Pebble 或真�
    `secrets.GITHUB_TOKEN` 登录 GHCR，再以同一提交的 Dockerfile 发布。
    验证 job 不继承发布凭据；Token 不通过 build args、缓存或镜像配置传递。
 
-发布会生成 `1.2.3`、`v1.2.3` 和 `sha-<完整提交>` 标签，附带 source、
+发布会生成 `latest`、`1.2.3` 和 `v1.2.3` 标签，不再生成 SHA 标签。
+每次成功发布都会将 `latest` 更新为本次发布的镜像；三个标签指向同一 digest。
+镜像附带 source、
 revision、version、created 等 OCI labels。版本字段传入既有 Go ldflags；
 创建时间取提交时间，避免将运行时间混入版本信息。
 发布 job 使用 GHA v2 的独立 `release` 缓存作用域；PR CI 不导出远端镜像缓存，

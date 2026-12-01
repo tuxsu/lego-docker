@@ -6,7 +6,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"lego-manager/internal/config"
+	"github.com/tuxsu/lego-docker/internal/config"
 )
 
 func TestSnapshotOwnsMutableConfiguration(test *testing.T) {

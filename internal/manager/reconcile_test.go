@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"lego-manager/internal/manager"
+	"github.com/tuxsu/lego-docker/internal/manager"
 )
 
 func TestDaemonCoalescesEventStormAndCancelsQueuedReconcile(test *testing.T) {

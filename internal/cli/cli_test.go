@@ -13,8 +13,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"lego-manager/internal/cli"
-	"lego-manager/internal/manager"
+	"github.com/tuxsu/lego-docker/internal/cli"
+	"github.com/tuxsu/lego-docker/internal/manager"
 )
 
 const source = `

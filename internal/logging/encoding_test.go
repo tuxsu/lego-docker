@@ -14,7 +14,7 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 
-	"lego-manager/internal/logging"
+	"github.com/tuxsu/lego-docker/internal/logging"
 )
 
 type terminalSink struct {

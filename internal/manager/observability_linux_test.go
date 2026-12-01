@@ -15,7 +15,7 @@ import (
 	"go.yaml.in/yaml/v3"
 	"golang.org/x/sys/unix"
 
-	"lego-manager/internal/config"
+	"github.com/tuxsu/lego-docker/internal/config"
 )
 
 func buildObservableManager(test *testing.T) string {

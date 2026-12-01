@@ -16,10 +16,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"lego-manager/internal/certificate"
-	"lego-manager/internal/lego"
-	"lego-manager/internal/manager"
-	"lego-manager/internal/storage"
+	"github.com/tuxsu/lego-docker/internal/certificate"
+	"github.com/tuxsu/lego-docker/internal/lego"
+	"github.com/tuxsu/lego-docker/internal/manager"
+	"github.com/tuxsu/lego-docker/internal/storage"
 )
 
 func TestDeploySkipsSuccessfulUnchangedMaterialAndForceRepeats(test *testing.T) {

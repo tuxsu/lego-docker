@@ -14,9 +14,9 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"lego-manager/internal/config"
-	"lego-manager/internal/lego"
-	"lego-manager/internal/logging"
+	"github.com/tuxsu/lego-docker/internal/config"
+	"github.com/tuxsu/lego-docker/internal/lego"
+	"github.com/tuxsu/lego-docker/internal/logging"
 )
 
 func loggingFixture() int {

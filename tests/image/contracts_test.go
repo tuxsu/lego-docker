@@ -12,8 +12,9 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"lego-manager/internal/cli"
-	"lego-manager/internal/config"
+	"github.com/tuxsu/lego-docker/internal/cli"
+	"github.com/tuxsu/lego-docker/internal/config"
+	"github.com/tuxsu/lego-docker/internal/version"
 )
 
 func repositoryFile(t *testing.T, name string) string {
@@ -90,8 +91,24 @@ func TestComposeSelectsDaemonWithWritableRuntimeAndBoundedStop(t *testing.T) {
 	}
 }
 
+func TestBuildMetadataUsesRepositoryModule(t *testing.T) {
+	for _, filename := range []string{"Dockerfile", "Makefile"} {
+		content := repositoryFile(t, filename)
+		for _, field := range []string{"Version", "Commit", "BuildDate", "LegoVersion"} {
+			binding := "-X github.com/tuxsu/lego-docker/internal/version." + field + "="
+			if !strings.Contains(content, binding) {
+				t.Errorf("%s must inject build metadata using %s", filename, binding)
+			}
+		}
+	}
+}
+
 func TestBuildInputsArePinnedAndRuntimeHasNoBusyBox(t *testing.T) {
 	dockerfile := repositoryFile(t, "Dockerfile")
+	if strings.Count(dockerfile, "ARG VERSION="+version.Version+"\n") != 2 ||
+		!strings.Contains(repositoryFile(t, "Makefile"), "VERSION ?= "+version.Version+"\n") {
+		t.Fatal("Dockerfile and Makefile defaults must match the Manager version")
+	}
 	for _, line := range strings.Split(dockerfile, "\n") {
 		if !strings.HasPrefix(line, "FROM ") {
 			continue

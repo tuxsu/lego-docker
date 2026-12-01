@@ -11,8 +11,8 @@ import (
 	"slices"
 	"strings"
 
-	"lego-manager/internal/certificate"
-	"lego-manager/internal/storage"
+	"github.com/tuxsu/lego-docker/internal/certificate"
+	"github.com/tuxsu/lego-docker/internal/storage"
 )
 
 func PrepareRenewal(directory string, metadata certificate.Metadata) error {

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"lego-manager/internal/config"
+	"github.com/tuxsu/lego-docker/internal/config"
 )
 
 const validConfig = `

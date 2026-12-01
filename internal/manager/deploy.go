@@ -9,12 +9,12 @@ import (
 
 	"go.uber.org/zap"
 
-	"lego-manager/internal/certificate"
-	"lego-manager/internal/config"
-	"lego-manager/internal/deploy"
-	"lego-manager/internal/docker"
-	"lego-manager/internal/lego"
-	"lego-manager/internal/logging"
+	"github.com/tuxsu/lego-docker/internal/certificate"
+	"github.com/tuxsu/lego-docker/internal/config"
+	"github.com/tuxsu/lego-docker/internal/deploy"
+	"github.com/tuxsu/lego-docker/internal/docker"
+	"github.com/tuxsu/lego-docker/internal/lego"
+	"github.com/tuxsu/lego-docker/internal/logging"
 )
 
 func (manager *Manager) Deploy(ctx context.Context, name string, force bool) (result error) {

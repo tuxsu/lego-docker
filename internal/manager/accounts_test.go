@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"lego-manager/internal/certificate"
-	"lego-manager/internal/cli"
-	"lego-manager/internal/config"
-	"lego-manager/internal/lego"
-	"lego-manager/internal/manager"
+	"github.com/tuxsu/lego-docker/internal/certificate"
+	"github.com/tuxsu/lego-docker/internal/cli"
+	"github.com/tuxsu/lego-docker/internal/config"
+	"github.com/tuxsu/lego-docker/internal/lego"
+	"github.com/tuxsu/lego-docker/internal/manager"
 )
 
 func reloadFixtureServer(test *testing.T, filename string, configuration *config.Config, server string) {

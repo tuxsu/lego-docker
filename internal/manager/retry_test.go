@@ -15,11 +15,11 @@ import (
 	"testing"
 	"time"
 
-	"lego-manager/internal/cli"
-	"lego-manager/internal/config"
-	"lego-manager/internal/lego"
-	"lego-manager/internal/manager"
-	"lego-manager/internal/storage"
+	"github.com/tuxsu/lego-docker/internal/cli"
+	"github.com/tuxsu/lego-docker/internal/config"
+	"github.com/tuxsu/lego-docker/internal/lego"
+	"github.com/tuxsu/lego-docker/internal/manager"
+	"github.com/tuxsu/lego-docker/internal/storage"
 )
 
 func retryStatus(test *testing.T, service *manager.Manager, phase string) map[string]any {

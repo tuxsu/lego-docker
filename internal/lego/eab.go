@@ -1,6 +1,6 @@
 package lego
 
-import "lego-manager/internal/config"
+import "github.com/tuxsu/lego-docker/internal/config"
 
 func appendEAB(arguments []string, credentials config.EAB) []string {
 	if !credentials.Enabled {

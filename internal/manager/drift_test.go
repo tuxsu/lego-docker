@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"lego-manager/internal/manager"
+	"github.com/tuxsu/lego-docker/internal/manager"
 )
 
 func TestDeployRetainsRelatedRecordsDuringDiscoveryFailureThenPrunesOldContainers(test *testing.T) {

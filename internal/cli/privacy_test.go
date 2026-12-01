@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"lego-manager/internal/cli"
+	"github.com/tuxsu/lego-docker/internal/cli"
 )
 
 type credentialFailure struct{}

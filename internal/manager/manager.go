@@ -10,11 +10,11 @@ import (
 
 	"go.uber.org/zap"
 
-	"lego-manager/internal/certificate"
-	"lego-manager/internal/config"
-	"lego-manager/internal/lego"
-	"lego-manager/internal/logging"
-	"lego-manager/internal/storage"
+	"github.com/tuxsu/lego-docker/internal/certificate"
+	"github.com/tuxsu/lego-docker/internal/config"
+	"github.com/tuxsu/lego-docker/internal/lego"
+	"github.com/tuxsu/lego-docker/internal/logging"
+	"github.com/tuxsu/lego-docker/internal/storage"
 )
 
 type Manager struct {
