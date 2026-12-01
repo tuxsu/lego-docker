@@ -40,6 +40,38 @@ type State struct {
 	Records []Record `json:"records"`
 }
 
+var ErrSchema = errors.New("unsupported deployment state schema")
+
+func ReadState(directory string) (State, error) {
+	filename := filepath.Join(directory, "deployments.json")
+	var envelope struct {
+		Version int             `json:"version"`
+		Records json.RawMessage `json:"records"`
+	}
+	if err := storage.ReadJSON(filename, &envelope); errors.Is(err, os.ErrNotExist) {
+		return State{}, nil
+	} else if err != nil {
+		return State{}, err
+	}
+	if envelope.Version != 1 {
+		return State{}, ErrSchema
+	}
+	state := State{Version: envelope.Version}
+	if len(envelope.Records) != 0 {
+		if err := json.Unmarshal(envelope.Records, &state.Records); err != nil {
+			return State{}, fmt.Errorf("decode state %s: %w", filename, err)
+		}
+	}
+	for _, record := range state.Records {
+		switch record.Status {
+		case "unknown", "success", "pending", "failed", "uncertain":
+		default:
+			return State{}, fmt.Errorf("invalid deployment record status")
+		}
+	}
+	return state, nil
+}
+
 type Error struct {
 	Message string
 	Cause   error
@@ -48,24 +80,16 @@ type Error struct {
 func (err *Error) Error() string { return err.Message }
 func (err *Error) Unwrap() error { return err.Cause }
 
-func Apply(ctx context.Context, adapter *docker.Client, root string, policy config.Certificate, snapshot *certificate.Snapshot, logger *zap.Logger) error {
-	return apply(ctx, adapter, root, policy, snapshot, logger, false)
+func Apply(ctx context.Context, adapter *docker.Client, root string, policy config.Certificate, snapshot *certificate.Snapshot, previous State, logger *zap.Logger) error {
+	return apply(ctx, adapter, root, policy, snapshot, previous, logger, false)
 }
 
-func ApplyForced(ctx context.Context, adapter *docker.Client, root string, policy config.Certificate, snapshot *certificate.Snapshot, logger *zap.Logger) error {
-	return apply(ctx, adapter, root, policy, snapshot, logger, true)
+func ApplyForced(ctx context.Context, adapter *docker.Client, root string, policy config.Certificate, snapshot *certificate.Snapshot, previous State, logger *zap.Logger) error {
+	return apply(ctx, adapter, root, policy, snapshot, previous, logger, true)
 }
 
-func apply(ctx context.Context, adapter *docker.Client, root string, policy config.Certificate, snapshot *certificate.Snapshot, logger *zap.Logger, force bool) error {
+func apply(ctx context.Context, adapter *docker.Client, root string, policy config.Certificate, snapshot *certificate.Snapshot, previous State, logger *zap.Logger, force bool) error {
 	filename := filepath.Join(root, "state", policy.Name, "deployments.json")
-	previous := State{}
-	readError := storage.ReadJSON(filename, &previous)
-	if readError != nil && !errors.Is(readError, os.ErrNotExist) {
-		return &Error{Message: "read deployment state failed", Cause: readError}
-	}
-	if readError == nil && previous.Version != 1 {
-		return fmt.Errorf("unsupported deployment state schema")
-	}
 	state := State{Version: 1, Records: []Record{}}
 	var failures []error
 	for _, target := range policy.Deploy {

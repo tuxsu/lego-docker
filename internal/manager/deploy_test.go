@@ -231,7 +231,7 @@ func TestDeployPendingAndAttemptCounts(test *testing.T) {
 }
 
 func TestDeployRefusesUnrecognizedStateBeforeRemoteWrites(test *testing.T) {
-	for _, content := range []string{`{"version":2}`, `{"version":0}`, `{}`, `{invalid`, `{"version":1} trailing`} {
+	for _, content := range []string{`{"version":2}`, `{"version":0}`, `{}`, `{invalid`, `{"version":1} trailing`, `{"version":1,"records":[{"status":"success"},{"status":"unrecognized"}]}`} {
 		test.Run(content, func(test *testing.T) {
 			configuration, fixture := deploymentFixture(test)
 			filename := filepath.Join(configuration.Storage.Path, "state", "example", "deployments.json")
@@ -249,6 +249,40 @@ func TestDeployRefusesUnrecognizedStateBeforeRemoteWrites(test *testing.T) {
 			current, _ := os.ReadFile(filename)
 			if string(current) != content {
 				test.Fatal("unrecognized state was overwritten")
+			}
+		})
+	}
+}
+
+func TestStatusRejectsInvalidDeploymentStateWithoutMutatingState(test *testing.T) {
+	for _, scenario := range []struct {
+		name    string
+		content string
+		state   string
+	}{
+		{"record status", `{"version":1,"records":[{"status":"success"},{"status":"unrecognized"}]}`, "invalid"},
+		{"record shape", `{"version":1,"records":{}}`, "invalid"},
+		{"unknown schema", `{"version":2,"records":{}}`, "unsupported_schema"},
+		{"missing schema", `{}`, "unsupported_schema"},
+		{"invalid JSON", `{invalid`, "invalid"},
+		{"trailing data", `{"version":1} trailing`, "invalid"},
+	} {
+		test.Run(scenario.name, func(test *testing.T) {
+			configuration, _ := deploymentFixture(test)
+			filename := filepath.Join(configuration.Storage.Path, "state", "example", "deployments.json")
+			if err := storage.WriteFile(filename, []byte(scenario.content), 0600); err != nil {
+				test.Fatal(err)
+			}
+			statuses, err := manager.New(configuration, nil).Status(context.Background(), "example")
+			if err == nil {
+				test.Fatalf("invalid deployment state accepted: %+v", statuses)
+			}
+			if len(statuses) != 1 || statuses[0].Deployment.State != scenario.state || len(statuses[0].Deployment.Records) != 0 {
+				test.Fatalf("invalid deployment state was used or misclassified: %+v", statuses)
+			}
+			current, err := os.ReadFile(filename)
+			if err != nil || string(current) != scenario.content {
+				test.Fatalf("invalid deployment state was modified: %s %v", current, err)
 			}
 		})
 	}

@@ -58,7 +58,8 @@ func (manager *Manager) deployOne(ctx context.Context, policy config.Certificate
 func (manager *Manager) deployLocked(ctx context.Context, policy config.Certificate, force bool) (result error) {
 	logger := logging.FromContext(ctx, manager.logger)
 	stateDirectory := filepath.Join(manager.configuration.Storage.Path, "state", policy.Name)
-	if err := manager.inspectDeployments(stateDirectory, &CertificateStatus{}); err != nil {
+	previous, err := deploy.ReadState(stateDirectory)
+	if err != nil {
 		return permanent(err)
 	}
 	directory := filepath.Join(lego.NativePath(manager.configuration.Storage.Path, policy), "certificates")
@@ -88,7 +89,7 @@ func (manager *Manager) deployLocked(ctx context.Context, policy config.Certific
 	}
 	defer func() { result = errors.Join(result, adapter.Close()) }()
 	if force {
-		return deploy.ApplyForced(ctx, adapter, manager.configuration.Storage.Path, policy, snapshot, logger)
+		return deploy.ApplyForced(ctx, adapter, manager.configuration.Storage.Path, policy, snapshot, previous, logger)
 	}
-	return deploy.Apply(ctx, adapter, manager.configuration.Storage.Path, policy, snapshot, logger)
+	return deploy.Apply(ctx, adapter, manager.configuration.Storage.Path, policy, snapshot, previous, logger)
 }

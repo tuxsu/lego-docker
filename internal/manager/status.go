@@ -12,7 +12,6 @@ import (
 	"github.com/tuxsu/lego-docker/internal/config"
 	"github.com/tuxsu/lego-docker/internal/deploy"
 	"github.com/tuxsu/lego-docker/internal/lego"
-	"github.com/tuxsu/lego-docker/internal/storage"
 )
 
 type CertificateStatus struct {
@@ -168,34 +167,18 @@ func (manager *Manager) inspectDeployments(directory string, status *Certificate
 	if status.Deployment.State == "not_configured" {
 		return nil
 	}
-	path := filepath.Join(directory, "deployments.json")
-	var envelope struct {
-		Version int `json:"version"`
-	}
-	if err := storage.ReadJSON(path, &envelope); errors.Is(err, os.ErrNotExist) {
-		return nil
-	} else if err != nil {
+	state, err := deploy.ReadState(directory)
+	if err != nil {
 		status.Deployment.State = "invalid"
-		return err
-	}
-	if envelope.Version != 1 {
-		status.Deployment.State = "unsupported_schema"
-		return fmt.Errorf("unsupported deployment state schema")
-	}
-	var state deploy.State
-	if err := storage.ReadJSON(path, &state); err != nil {
-		status.Deployment.State = "invalid"
+		if errors.Is(err, deploy.ErrSchema) {
+			status.Deployment.State = "unsupported_schema"
+		}
 		return err
 	}
 	status.Deployment.Records = state.Records
 	priority := map[string]int{"unknown": 0, "success": 1, "pending": 2, "failed": 3, "uncertain": 4}
 	for _, record := range state.Records {
-		rank, valid := priority[record.Status]
-		if !valid {
-			status.Deployment.State = "invalid"
-			return fmt.Errorf("invalid deployment record status")
-		}
-		if rank > priority[status.Deployment.State] {
+		if priority[record.Status] > priority[status.Deployment.State] {
 			status.Deployment.State = record.Status
 		}
 	}
