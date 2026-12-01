@@ -12,8 +12,15 @@ Use the five default triage labels. Before triaging tickets, read `docs/agents/t
 
 Use a single-context layout. Before exploring the codebase, read `docs/agents/domain.md`.
 
-### Agent collaboration
+### Coding standards and collaboration
 
-Before handing off agent work, checking a worktree for integration, or reviewing combined changes, read `docs/agents/collaboration.md`.
+Read only the task-matching sections of `CODING_STANDARDS.md` and their explicit cross-references. Locate the headings first, then read each selected section through the next same-level heading. Add sections as the task scope expands.
 
-Reviewers read `CODING_STANDARDS.md` for criteria that require judgement.
+| Task | Sections |
+| --- | --- |
+| Lego CLI behavior, build pins or fixtures | Lego version verification |
+| Agent dispatch or messaging | Agent dispatch and communication |
+| Session resume or worker handoff | Session ledger; Evidence and verification |
+| Integration | Integration checks; Evidence and verification |
+| Review | Module design; Evidence and verification; Independent final reviews |
+| Historical agentops validation evidence | Recorded agentops verification |
