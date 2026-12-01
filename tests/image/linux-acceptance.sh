@@ -55,10 +55,11 @@ wait_file() {
 }
 expect_exit() {
     expected=$1
+    printf 'Checking container exit: %s (%s), expected %s\n' "$name" "$platform" "$expected"
     actual=$(timeout 50 docker wait "$name")
     if test "$actual" != "$expected"; then
         docker logs "$name" >&2
-        printf 'Exit %s; expected %s\n' "$actual" "$expected" >&2
+        printf 'Exit %s; expected %s (%s, %s)\n' "$actual" "$expected" "$name" "$platform" >&2
         exit 1
     fi
 }
