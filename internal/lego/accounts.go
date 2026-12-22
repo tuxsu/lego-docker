@@ -217,7 +217,7 @@ func recoverAccount(ctx context.Context, binary, dataDirectory, directory string
 		arguments := []string{"accounts", "recover", "--path", recovery, "--server", policy.AccountIdentity().Server(),
 			"--email", policy.AccountIdentity().Email(), "--account-id", accountID,
 			"--private-key", filepath.Join(account, accountID+".key")}
-		_, processErr := execute(ctx, binary, dataDirectory, policy, logger, arguments, "Y\n")
+		_, processErr := execute(ctx, binary, dataDirectory, policy, logger, arguments, "Y\n", false)
 		if ctx.Err() != nil {
 			return errors.Join(ctx.Err(), processErr)
 		}

@@ -23,7 +23,7 @@ defaults:
       server: https://acme-staging-v02.api.letsencrypt.org/directory
       email: operator@example.com
   dns: cloudflare
-  key_type: ec256
+  key_type: ec384
   renew_days: 0
 certificates:
   - name: example-com

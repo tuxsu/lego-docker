@@ -142,6 +142,7 @@ func main() {
 
 func issueOffline(arguments []string) error {
 	var directory, name, accountID, email, server string
+	var curve elliptic.Curve
 	var domains []string
 	force := slices.Contains(arguments, "--renew-force")
 	for index := 0; index+1 < len(arguments); index++ {
@@ -158,9 +159,16 @@ func issueOffline(arguments []string) error {
 			email = arguments[index+1]
 		case "--server":
 			server = arguments[index+1]
+		case "--key-type":
+			switch arguments[index+1] {
+			case "EC256":
+				curve = elliptic.P256()
+			case "EC384":
+				curve = elliptic.P384()
+			}
 		}
 	}
-	if directory == "" || name == "" || len(domains) == 0 || accountID == "" || email == "" || server == "" {
+	if directory == "" || name == "" || len(domains) == 0 || accountID == "" || email == "" || server == "" || curve == nil {
 		return fmt.Errorf("missing offline fixture arguments")
 	}
 	address, err := url.Parse(server)
@@ -230,7 +238,7 @@ func issueOffline(arguments []string) error {
 	if err != nil {
 		return err
 	}
-	leafKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	leafKey, err := ecdsa.GenerateKey(curve, rand.Reader)
 	if err != nil {
 		return err
 	}

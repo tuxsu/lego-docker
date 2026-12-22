@@ -105,6 +105,11 @@ func TestBuildMetadataUsesRepositoryModule(t *testing.T) {
 
 func TestBuildInputsArePinnedAndRuntimeHasNoBusyBox(t *testing.T) {
 	dockerfile := repositoryFile(t, "Dockerfile")
+	pin := regexp.MustCompile(`(?m)^ARG LEGO_IMAGE=goacme/lego:v[0-9]+\.[0-9]+\.[0-9]+@sha256:[a-f0-9]{64}$`)
+	if len(pin.FindAllString(dockerfile, -1)) != 1 || !strings.Contains(dockerfile, "FROM ${LEGO_IMAGE} AS lego") ||
+		!strings.Contains(repositoryFile(t, "Makefile"), "internal/version.LegoVersion=$(LEGO_VERSION)") {
+		t.Fatal("builds must share one pinned Lego image and version")
+	}
 	if strings.Count(dockerfile, "ARG VERSION="+version.Version+"\n") != 2 ||
 		!strings.Contains(repositoryFile(t, "Makefile"), "VERSION ?= "+version.Version+"\n") {
 		t.Fatal("Dockerfile and Makefile defaults must match the Manager version")
@@ -127,7 +132,7 @@ func TestBuildInputsArePinnedAndRuntimeHasNoBusyBox(t *testing.T) {
 	for _, contract := range []string{
 		"CGO_ENABLED=0", "-trimpath", "-buildvcs=false", "export GOARM=7",
 		"internal/version.Version=", "internal/version.Commit=", "internal/version.BuildDate=",
-		"internal/version.LegoVersion=5.8.2", "COPY --from=lego /lego /usr/bin/lego",
+		"internal/version.LegoVersion=${lego_version%@*}", "COPY --from=lego /lego /usr/bin/lego",
 		"S6_KILL_GRACETIME=3000", "STOPSIGNAL SIGTERM",
 		`ENTRYPOINT ["/usr/local/bin/entrypoint"]`, "CMD []",
 	} {

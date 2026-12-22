@@ -114,6 +114,29 @@ func TestAccountFirstUseRetriesAfterChildStartFailure(test *testing.T) {
 	}
 }
 
+func TestFirstUseAfterLegoClientSetupFailure(test *testing.T) {
+	for _, mode := range []string{"client-setup-error", "setup-error-with-account"} {
+		test.Run(mode, func(test *testing.T) {
+			filename, _, trace := fixtureConfig(test)
+			configuration, err := config.Load(filename, config.Overrides{})
+			if err != nil {
+				test.Fatal(err)
+			}
+			configuration.Certificates[0].Env["FIXTURE_MODE"] = mode
+			if err := manager.New(configuration, nil).Issue(context.Background(), "example"); err == nil {
+				test.Fatal("client setup failure reported success")
+			}
+			delete(configuration.Certificates[0].Env, "FIXTURE_MODE")
+			if err := manager.New(configuration, nil).Issue(context.Background(), "example"); err != nil {
+				test.Fatalf("failed first-use retry: %v", err)
+			}
+			if registrations, err := os.ReadFile(trace + ".registrations"); err != nil || string(registrations) != "r" {
+				test.Fatalf("expected exactly one registration: %q %v", registrations, err)
+			}
+		})
+	}
+}
+
 func TestAccountStartedChildFailurePreservesPriorUse(test *testing.T) {
 	filename, _, trace := fixtureConfig(test)
 	configuration, err := config.Load(filename, config.Overrides{})

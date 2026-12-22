@@ -47,6 +47,22 @@ func TestCorePrivateBlocksRequireMatchingEnd(t *testing.T) {
 	}
 }
 
+func TestStreamRedactsJSONEncodedCredentialPaths(t *testing.T) {
+	var output bytes.Buffer
+	logger, _, err := logging.New(options(), &output, io.Discard, []string{`C:\private\kid.txt`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer := logging.NewLineWriter(logger, "stdout")
+	_, err = io.WriteString(writer, `{"error":"cannot read C:\\private\\kid.txt"}`)
+	if err := errors.Join(err, writer.Close()); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(output.String(), "kid.txt") || !strings.Contains(output.String(), "[REDACTED]") {
+		t.Fatal("JSON-escaped credential path escaped stream redaction")
+	}
+}
+
 func TestStreamPrivateBlocksAcrossWrites(t *testing.T) {
 	for _, ending := range []string{"-----END PRIVATE KEY-----\nafter block\n", ""} {
 		t.Run(ending, func(t *testing.T) {

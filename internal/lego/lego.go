@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -79,9 +80,9 @@ func run(ctx context.Context, binary, dataDirectory string, policy config.Certif
 		arguments = append(arguments, "--renew-force")
 	}
 	arguments = appendEAB(arguments, policy.EAB())
-	started, err := execute(ctx, binary, dataDirectory, policy, logger, arguments, "")
+	mayHaveRegistered, err := execute(ctx, binary, dataDirectory, policy, logger, arguments, "", firstUse)
 	if err != nil {
-		if firstUse && !started {
+		if firstUse && !mayHaveRegistered {
 			err = errors.Join(err, os.Remove(filepath.Join(dataDirectory, "state", "accounts", filepath.Base(directory)+".json")))
 		}
 		return err
@@ -89,7 +90,8 @@ func run(ctx context.Context, binary, dataDirectory string, policy config.Certif
 	return validateAccount(directory, policy)
 }
 
-func execute(ctx context.Context, binary, dataDirectory string, policy config.Certificate, logger *zap.Logger, arguments []string, input string) (bool, error) {
+// The first result is conservative when the registration outcome is unknown.
+func execute(ctx context.Context, binary, dataDirectory string, policy config.Certificate, logger *zap.Logger, arguments []string, input string, firstUse bool) (bool, error) {
 	command := exec.CommandContext(ctx, binary, arguments...)
 	command.Env = environment(dataDirectory, policy)
 	command.Stdin = strings.NewReader(input)
@@ -102,6 +104,11 @@ func execute(ctx context.Context, binary, dataDirectory string, policy config.Ce
 	stdout := logging.NewLineWriter(logger, "stdout")
 	stderr := logging.NewLineWriter(logger, "stderr")
 	command.Stdout, command.Stderr = stdout, stderr
+	var registration registrationOutput
+	if firstUse {
+		command.Env = append(command.Env, "LEGO_LOG_FORMAT=json")
+		command.Stdout = io.MultiWriter(stdout, &registration)
+	}
 	if err := start(); err != nil {
 		return command.Process != nil, errors.Join(fmt.Errorf("start Lego process: %w", err), stdout.Close(), stderr.Close())
 	}
@@ -114,7 +121,12 @@ func execute(ctx context.Context, binary, dataDirectory string, policy config.Ce
 		}
 		var exit *exec.ExitError
 		if errors.As(waitErr, &exit) {
-			return true, errors.Join(fmt.Errorf("Lego exited with code %d: %w", exit.ExitCode(), waitErr), closeErr)
+			failure := errors.Join(fmt.Errorf("Lego exited with code %d: %w", exit.ExitCode(), waitErr), closeErr)
+			if firstUse && exit.ExitCode() == 1 && registration.clientSetupFailed() {
+				cleanupErr := removeEmptyAccountParents(NativePath(dataDirectory, policy))
+				return cleanupErr != nil, errors.Join(failure, cleanupErr)
+			}
+			return true, failure
 		}
 		return true, errors.Join(fmt.Errorf("Lego process could not complete: %w", waitErr), closeErr)
 	}

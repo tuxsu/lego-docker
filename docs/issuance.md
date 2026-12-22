@@ -49,10 +49,10 @@ enabled in configuration. `docker.enabled: false` also skips Docker. Without
 certificates, including when another certificate's issuance fails. See
 `docs/deployment.md` for copy, command and failure semantics.
 
-Lego v5.8.2 is the verified CLI contract. Manager executes `lego run` directly with
+The Dockerfile's `LEGO_IMAGE` pins the CLI. Manager executes `lego run` directly with
 separate arguments, a managed `--cert.name`, the exact configured SAN set and an
-uppercase Lego Key Type. It omits `--renew-days` for `renew_days: 0` and never adds
-`--renew-force`. Both inherited and configured `LEGO_*`/`MANAGER_*` environment
+uppercase Lego Key Type (EC384 by default). It omits `--renew-days` for `renew_days: 0`
+and passes `--renew-force` only for a forced renewal. Both inherited and configured `LEGO_*`/`MANAGER_*` environment
 variables are filtered before Manager injects its task identity. Configured
 Provider credentials override inherited values. The Manager executable path must
 contain no whitespace because the verified Lego Hook parser uses whitespace
@@ -74,6 +74,13 @@ invalid or unregistered account files from being treated as a fresh account.
 Keep this whole native directory,
 including accounts and resources, and the state directory on persistent storage. Do not initialize
 a separate default-domain-named certificate and expect discovery automatically.
+
+On first use Manager sets `LEGO_LOG_FORMAT=json`. An exit code of 1 with a final
+Lego error beginning `registration: set up client: ` identifies failure before
+registration. Under the account lock, Manager removes empty account parent
+directories and releases the first-use record for the next scheduled or manual
+attempt. Remaining account files, cancellation, ambiguous errors or output
+exceeding 16 KiB retain the record. Existing accounts always require their original key.
 
 Before an issuance or renewal check, the shared account lock protects these
 account transitions:
@@ -228,7 +235,7 @@ Both issue and renewal enforce the exact configured SAN set with
 `--force-cert-domains`. When valid native PEM materials exist but their resource
 JSON is missing, Manager restores only the validated ID, domains and key type
 before invoking Lego. It does not invent ACME URLs. This keeps Lego on its
-existing-certificate branch. Existing v5.8.2 resource JSON, including `origin`,
+existing-certificate branch. Existing resource JSON, including `origin`,
 is checked against those materials and retained byte for byte. Malformed JSON,
 unknown fields and inconsistent identity are refused before invoking Lego.
 

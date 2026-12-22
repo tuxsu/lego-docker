@@ -1,3 +1,5 @@
+ARG LEGO_IMAGE=goacme/lego:v5.10.3@sha256:0fa29493509862be957ae838f71b1694dc62f57bd39deedad339b9d62d43bbf3
+
 FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine3.24@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS go-build
 WORKDIR /src
 ENV GOTOOLCHAIN=local CGO_ENABLED=0
@@ -7,12 +9,14 @@ COPY cmd/ cmd/
 COPY internal/ internal/
 ARG TARGETARCH
 ARG TARGETVARIANT
+ARG LEGO_IMAGE
 ARG VERSION=v1.0.0
 ARG COMMIT=unknown
 ARG BUILD_DATE=unknown
 RUN case "$TARGETARCH/$TARGETVARIANT" in amd64/|arm64/|arm64/v8) ;; arm/v7) export GOARM=7 ;; *) exit 1 ;; esac \
+    && lego_version=${LEGO_IMAGE#goacme/lego:v} \
     && GOOS=linux GOARCH="$TARGETARCH" go build -trimpath -buildvcs=false \
-    -ldflags="-s -w -X github.com/tuxsu/lego-docker/internal/version.Version=$VERSION -X github.com/tuxsu/lego-docker/internal/version.Commit=$COMMIT -X github.com/tuxsu/lego-docker/internal/version.BuildDate=$BUILD_DATE -X github.com/tuxsu/lego-docker/internal/version.LegoVersion=5.8.2" \
+    -ldflags="-s -w -X github.com/tuxsu/lego-docker/internal/version.Version=$VERSION -X github.com/tuxsu/lego-docker/internal/version.Commit=$COMMIT -X github.com/tuxsu/lego-docker/internal/version.BuildDate=$BUILD_DATE -X github.com/tuxsu/lego-docker/internal/version.LegoVersion=${lego_version%@*}" \
     -o /out/lego-manager ./cmd/manager
 
 FROM --platform=$BUILDPLATFORM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS s6-build
@@ -22,7 +26,7 @@ COPY build/s6-overlay.sha256 build/fetch-s6.sh /build/
 WORKDIR /build
 RUN sh /build/fetch-s6.sh
 
-FROM goacme/lego:v5.8.2@sha256:35bc1a435059c2404229a97485668e74c1152dd0233fbe896bfc18c3961e6392 AS lego
+FROM ${LEGO_IMAGE} AS lego
 
 FROM --platform=$BUILDPLATFORM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS runtime-packages
 ARG TARGETARCH

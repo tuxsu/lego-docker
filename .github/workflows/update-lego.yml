@@ -1,0 +1,59 @@
+name: Check Lego releases
+
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+
+concurrency: update-lego
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  update:
+    if: github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Propose the latest stable Lego image
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          latest=$(gh api repos/go-acme/lego/releases/latest --jq .tag_name)
+          current=$(sed -n 's|^ARG LEGO_IMAGE=goacme/lego:\([^@]*\)@.*|\1|p' Dockerfile)
+          stable='^v[0-9]+\.[0-9]+\.[0-9]+$'
+          [[ "$latest" =~ $stable && "$current" =~ $stable ]]
+          if [[ "$latest" == "$current" ]] || ! printf '%s\n' "$current" "$latest" | sort -V -C; then
+            exit 0
+          fi
+          branch="automation/lego-$latest"
+          previous=$(gh pr list --head "$branch" --base "$GITHUB_REF_NAME" --state all --json number --jq 'length')
+          if [[ "$previous" != 0 ]]; then
+            exit 0
+          fi
+
+          digest=$(curl -fsSL --retry 3 "https://hub.docker.com/v2/repositories/goacme/lego/tags/$latest" |
+            jq -er 'select(.media_type == "application/vnd.oci.image.index.v1+json" or
+                           .media_type == "application/vnd.docker.distribution.manifest.list.v2+json") | .digest')
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          sed -i "s|^ARG LEGO_IMAGE=.*|ARG LEGO_IMAGE=goacme/lego:$latest@$digest|" Dockerfile
+          title="Update Lego from $current to $latest"
+          if [[ -n "$(git ls-remote --heads origin "refs/heads/$branch")" ]]; then
+            git fetch origin "refs/heads/$branch"
+            git diff --exit-code FETCH_HEAD --
+          else
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -m "$title" -- Dockerfile
+            git push origin "HEAD:refs/heads/$branch"
+          fi
+
+          # Explicit dispatch runs CI on the candidate even when token events are suppressed.
+          gh workflow run ci.yml --ref "$branch"
+          gh pr create --base "$GITHUB_REF_NAME" --head "$branch" --title "$title" \
+            --body "Review [Lego $latest](https://github.com/go-acme/lego/releases/tag/$latest) and the [upstream changes](https://github.com/go-acme/lego/compare/$current...$latest). Image index $digest. Check CI and verify account, renewal and hook compatibility before merging."
