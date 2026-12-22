@@ -80,7 +80,7 @@ certificates:
 	if primary.Email != "admin@example.com" || primary.DNS != "cloudflare" || primary.Env["CF_DNS_API_TOKEN"] != "sensitive-value" {
 		t.Fatal("certificate did not inherit resolved defaults")
 	}
-	if primary.KeyType != "ec256" || primary.RenewDays != 0 || primary.Cron != "0 0 * * *" || primary.Server != "https://acme-v02.api.letsencrypt.org/directory" {
+	if primary.KeyType != "ec384" || primary.RenewDays != 0 || primary.Cron != "0 0 * * *" || primary.Server != "https://acme-v02.api.letsencrypt.org/directory" {
 		t.Fatal("effective certificate defaults not applied")
 	}
 	if loaded.Certificates[1].KeyType != "rsa4096" || loaded.Certificates[1].RenewDays != 20 || loaded.Scheduler.Timeout != 10*time.Minute {

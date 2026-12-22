@@ -28,7 +28,7 @@ unique safe `name`, HTTPS Directory `server` (or loopback HTTP), and required
 first profile on every load. Reordering affects only implicit selections. Legacy
 default or certificate `email`/`server` fields and certificate EAB overrides are
 rejected. Certificate overrides resolve `dns`, `key_type`, `renew_days`, and
-`cron`; explicit `renew_days: 0` remains zero. Key types and
+`cron`. The default `key_type` is `ec384`. Explicit `renew_days: 0` remains zero. Key types and
 domains are normalized to lowercase. Each returned certificate has an
 independent environment map and contains its effective policy.
 
@@ -53,7 +53,7 @@ EAB fields are excluded from JSON.
 Each certificate receives a private resolved EAB snapshot, separate from its
 account identity. Rotation is read on the next configuration load; an already
 registered account is reused and credentials are only relevant to later registration.
-The current Manager implementation passes EAB values to Lego v5.8.2 through
+Manager passes EAB values to the pinned Lego CLI through
 `--eab --eab.kid <value> --eab.hmac <value>` in the existing controlled process
 invocation. These values and source paths join the common
 redaction set for structured fields, errors and bounded subprocess streams.

@@ -29,6 +29,14 @@ type redactor struct {
 
 func newRedactor(secrets []string) *redactor {
 	values := append([]string(nil), secrets...)
+	// Lego's first-use JSON logs escape quotes and path separators before redaction.
+	for _, secret := range secrets {
+		encoded, _ := json.Marshal(secret)
+		escaped := string(encoded[1 : len(encoded)-1])
+		if escaped != secret {
+			values = append(values, escaped)
+		}
+	}
 	sort.Slice(values, func(first, second int) bool { return len(values[first]) > len(values[second]) })
 	return &redactor{values: values, patterns: streamPatterns(values)}
 }

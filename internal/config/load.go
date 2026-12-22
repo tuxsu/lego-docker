@@ -112,7 +112,7 @@ func Load(filename string, overrides Overrides) (*Config, error) {
 			LevelCase: "lower", Name: true, Stacktrace: "error", CommandOutput: true, MaxLineBytes: 4096,
 		},
 		Defaults: Defaults{
-			KeyType: "ec256",
+			KeyType: "ec384",
 		},
 	}
 	strict := yaml.NewDecoder(bytes.NewReader(expanded))

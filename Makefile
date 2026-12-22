@@ -8,7 +8,8 @@ PLATFORMS ?= linux/amd64,linux/arm64,linux/arm/v7
 OUTPUT ?= dist/lego-manager
 TEST_TIMEOUT ?= 600s
 ACTIONLINT ?= go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.11
-LDFLAGS = -s -w -X github.com/tuxsu/lego-docker/internal/version.Version=$(VERSION) -X github.com/tuxsu/lego-docker/internal/version.Commit=$(COMMIT) -X github.com/tuxsu/lego-docker/internal/version.BuildDate=$(BUILD_DATE) -X github.com/tuxsu/lego-docker/internal/version.LegoVersion=5.8.2
+LEGO_VERSION := $(shell sed -n 's|^ARG LEGO_IMAGE=goacme/lego:v\([^@]*\)@.*|\1|p' Dockerfile)
+LDFLAGS = -s -w -X github.com/tuxsu/lego-docker/internal/version.Version=$(VERSION) -X github.com/tuxsu/lego-docker/internal/version.Commit=$(COMMIT) -X github.com/tuxsu/lego-docker/internal/version.BuildDate=$(BUILD_DATE) -X github.com/tuxsu/lego-docker/internal/version.LegoVersion=$(LEGO_VERSION)
 
 .PHONY: check format-check vet test race build cross-build workflow-check image image-multi image-acceptance image-acceptance-multi
 check: format-check vet test race build cross-build

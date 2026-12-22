@@ -166,8 +166,11 @@ for arguments in help version; do
     run_real "real-$arguments" "$image" "$arguments"
     expect_exit 0
 done
+lego_version=$(sed -n 's|^ARG LEGO_IMAGE=goacme/lego:v\([^@]*\)@.*|\1|p' Dockerfile)
+test -n "$lego_version"
 case "$(docker logs "$name" 2>&1)" in
-    *"lego: 5.8.2"*"go: go1.27.4"*) ;;
+    *"lego: $lego_version
+go: go1.27.4"*) ;;
     *) printf 'Missing fixed Lego/Go version metadata\n' >&2; exit 1 ;;
 esac
 run_real real-daemon-help "$image" --config /missing/config.yaml daemon --help
@@ -289,6 +292,37 @@ docker run --rm --platform "$platform" --entrypoint /bin/sh "$image" -c '
     done
     test -r /etc/ssl/certs/ca-certificates.crt
     test -r /usr/share/zoneinfo/Asia/Shanghai
-    case "$(/usr/bin/lego --version)" in *5.8.2*) ;; *) exit 1 ;; esac
+    version=$(/usr/bin/lego --version)
+    printf "%s\n" "$version"
+    case "$version" in "lego version $1 "*) ;; *) exit 1 ;; esac
+    run_help=$(/usr/bin/lego run --help)
+    for flag in --path --account-id --server --email --dns --key-type --cert.name --domains --accept-tos \
+        --force-cert-domains --deploy-hook --renew-days --renew-force --eab --eab.kid --eab.hmac; do
+        case "$run_help" in *"$flag "*|*"$flag,"*) ;; *) exit 1 ;; esac
+    done
+    recover_help=$(/usr/bin/lego accounts recover --help)
+    for flag in --path --account-id --server --email --private-key; do
+        case "$recover_help" in *"$flag "*|*"$flag,"*) ;; *) exit 1 ;; esac
+    done
+' sh "$lego_version"
+
+# Run the shipped CLI twice against an invalid local Directory, with networking off.
+cat > "$work/retry.yaml" <<'EOF'
+version: 1
+docker: {enabled: false}
+defaults:
+  cas: [{name: offline, server: "http://127.0.0.1:1/directory", email: image@example.invalid}]
+  dns: manual
+certificates:
+  - name: example
+    domains: [example.invalid]
+EOF
+docker run --rm --network none --platform "$platform" --entrypoint /bin/sh \
+    -v "$work/retry.yaml:/retry.yaml:ro" "$image" -ec '
+    for attempt in 1 2; do
+        if lego-manager issue --config /retry.yaml --no-deploy > /tmp/issue.log 2>&1; then exit 1; fi
+        case "$(cat /tmp/issue.log)" in *"registration: set up client:"*) ;; *) exit 1 ;; esac
+        test ! -e /data/state/accounts/*.json
+    done
 '
 printf 'Linux image acceptance passed: %s (%s)\n' "$image" "$platform"

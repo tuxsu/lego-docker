@@ -140,6 +140,13 @@ func legoFixture() int {
 	}
 	host := strings.NewReplacer(":", "_", "/", "_", "\\", "_").Replace(server.Host)
 	account := filepath.Join(options["--path"][0], "accounts", host, accountID)
+	if os.Getenv("FIXTURE_MODE") == "client-setup-error" {
+		if os.Getenv("LEGO_LOG_FORMAT") != "json" || os.MkdirAll(filepath.Dir(account), 0700) != nil {
+			return 37
+		}
+		fmt.Println(`{"level":"ERROR","msg":"Error","error":"registration: set up client: new client: get directory at 'https://fixture.invalid': unavailable"}`)
+		return 1
+	}
 	accountFile := filepath.Join(account, "account.json")
 	if _, err := os.Stat(accountFile); errors.Is(err, os.ErrNotExist) {
 		if ready := os.Getenv("FIXTURE_ACCOUNT_READY"); ready != "" {
@@ -171,6 +178,9 @@ func legoFixture() int {
 		}
 	}
 	switch os.Getenv("FIXTURE_MODE") {
+	case "setup-error-with-account":
+		fmt.Println(`{"level":"ERROR","msg":"Error","error":"registration: set up client: unexpected account data"}`)
+		return 1
 	case "logging":
 		return loggingFixture()
 	case "fail-before":
