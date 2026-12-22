@@ -69,7 +69,7 @@ DNS 凭据，也不调用 ACME。当前没有配置自动 Staging/Pebble 或真�
    指定完整 GHCR 路径，不含 tag/digest。不需要个人 Token。
 3. 选择已经审查的稳定版本 tag，例如 `v1.2.3`。当前只支持三段稳定版本，
    不支持预发布/构建后缀。创建 tag 前，将 `internal/version/version.go`、
-   Dockerfile 两个阶段和 Makefile 的默认版本同步为该 tag（当前为 `v1.0.0`）。
+   Dockerfile 两个阶段和 Makefile 的默认版本同步为该 tag（当前为 `v1.0.1`）。
 4. 在发布界面或工具中，显式选择该 tag 的 ref 手工执行 Release。
    选择分支时发布 job 会跳过。发布重新调用同一提交中的 CI；
    Go、race、三平台构建和离线运行全部成功后，才进入 `release` 环境门禁。

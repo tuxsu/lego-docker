@@ -10,7 +10,7 @@ COPY internal/ internal/
 ARG TARGETARCH
 ARG TARGETVARIANT
 ARG LEGO_IMAGE
-ARG VERSION=v1.0.0
+ARG VERSION=v1.0.1
 ARG COMMIT=unknown
 ARG BUILD_DATE=unknown
 RUN case "$TARGETARCH/$TARGETVARIANT" in amd64/|arm64/|arm64/v8) ;; arm/v7) export GOARM=7 ;; *) exit 1 ;; esac \
@@ -35,7 +35,7 @@ COPY build/ /build/
 RUN sh /build/fetch-runtime-apks.sh
 
 FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS runtime
-ARG VERSION=v1.0.0
+ARG VERSION=v1.0.1
 ARG COMMIT=unknown
 ARG BUILD_DATE=unknown
 LABEL org.opencontainers.image.title="lego-docker" \

@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := build
 
-VERSION ?= v1.0.0
+VERSION ?= v1.0.1
 COMMIT ?= $(shell git rev-parse HEAD)
 BUILD_DATE ?= $(shell git show -s --format=%cI HEAD)
 IMAGE ?= lego-manager:local

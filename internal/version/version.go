@@ -6,7 +6,7 @@ import (
 	"runtime/debug"
 )
 
-var Version = "v1.0.0"
+var Version = "v1.0.1"
 var Commit = "unknown"
 var BuildDate = "unknown"
 var LegoVersion = "unknown"
